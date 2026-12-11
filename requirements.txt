@@ -1,0 +1,14 @@
+pymupdf>=1.24
+chromadb>=0.5
+sentence-transformers>=3.0
+rank-bm25>=0.2.2
+requests
+anthropic>=0.40  # only needed if you use the anthropic provider
+tqdm
+pillow
+pytesseract      # optional: OCR for scanned pages (also install the Tesseract binary)
+fastapi>=0.110
+uvicorn>=0.29
+streamlit>=1.36  # optional: old desktop UI (app.py)
+
+fastembed>=0.7

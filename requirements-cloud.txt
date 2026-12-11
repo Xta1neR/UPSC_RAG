@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn>=0.29
+rank-bm25>=0.2.2
+numpy
+fastembed>=0.3
+requests
+pillow
+tzdata
+anthropic>=0.40   # only used if UPSC_LLM_PROVIDER=anthropic

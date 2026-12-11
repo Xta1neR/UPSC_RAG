@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: upsc-75day-rag
+    runtime: docker
+    plan: free
+    envVars:
+      - key: UPSC_CLOUD
+        value: "1"
+      - key: UPSC_VECTORS
+        value: "numpy"
+      - key: UPSC_EMBED_BACKEND
+        value: "fastembed"
+      - key: UPSC_LLM_PROVIDER
+        value: "groq"
+      - key: UPSC_FALLBACK_LLM_PROVIDER
+        value: "mistral"
+      - key: UPSC_PIN
+        sync: false
+      - key: UPSC_ADMIN_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: MISTRAL_API_KEY
+        sync: false
