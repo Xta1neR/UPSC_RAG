@@ -616,9 +616,13 @@ async def admin_upload(request: Request, x_admin: str = Header(default="")):
         c.commit(); c.close()
     except Exception:
         pass
-    # restart so every cache reloads (the platform brings the process straight back up)
-    threading.Timer(1.5, os._exit, [1]).start()
-    return dict(ok=True, replaced=done, note="server restarting to load the new index")
+    # Reload StudyEngine in-process instead of exiting (ephemeral containers like Render wipe /data on exit)
+    global _engine
+    with _elock:
+        _engine = None
+    e = eng()
+    return dict(ok=True, replaced=done, chunks=e.ret.db.count(), vectors_file=config.VECTORS_FILE.exists(),
+                note="index reloaded in-process")
 
 
 # ----------------------------------------------------------------------------- built-in 5 AM scheduler
