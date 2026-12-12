@@ -28,6 +28,12 @@ STRICT GROUNDING RULES
 
 
 # =========================================================================== LLM wrapper
+class _RateLimitError(RuntimeError):
+    def __init__(self, msg: str, retry_after: float = 0.0):
+        super().__init__(msg)
+        self.retry_after = retry_after
+
+
 class LLMUnavailable(RuntimeError):
     pass
 
@@ -109,7 +115,8 @@ class LLM:
                                     "messages": msgs},
                               timeout=180)
             if r.status_code == 429:
-                raise RuntimeError("groq rate limited (429)")
+                ra = float(r.headers.get("retry-after") or 0)
+                raise _RateLimitError("groq rate limited (429)", ra)
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"]
         if provider == "mistral":
@@ -119,7 +126,8 @@ class LLM:
                                     "messages": msgs},
                               timeout=180)
             if r.status_code == 429:
-                raise RuntimeError("mistral rate limited (429)")
+                ra = float(r.headers.get("retry-after") or 0)
+                raise _RateLimitError("mistral rate limited (429)", ra)
             r.raise_for_status()
             return r.json()["choices"][0]["message"]["content"]
         if provider == "openai":
@@ -136,7 +144,8 @@ class LLM:
                 role = "model" if m["role"] == "assistant" else "user"
                 contents.append({"role": role, "parts": [{"text": m["content"]}]})
             r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": api_key},
                 json={
                     "systemInstruction": {"parts": [{"text": system}]},
                     "contents": contents,
@@ -144,6 +153,9 @@ class LLM:
                 },
                 timeout=180,
             )
+            if r.status_code == 429:
+                ra = float(r.headers.get("retry-after") or 0)
+                raise _RateLimitError("gemini rate limited (429)", ra)
             r.raise_for_status()
             cand = r.json()["candidates"][0]["content"]["parts"]
             return "".join(p.get("text", "") for p in cand)
@@ -175,15 +187,21 @@ class LLM:
             targets.append((fb, config._DEFAULT_MODEL.get(fb, "mistral-small-latest"), self._key_for(fb)))
 
         mtok = max_tokens or config.LLM_MAX_TOKENS
-        err = None
+        errs = []
         for prov, mod, key in targets:
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
                     return self._call_provider(prov, mod, key, ollama_url, user, system, mtok, temperature, history).strip()
+                except _RateLimitError as e:
+                    errs.append(f"{prov}: {e}")
+                    if e.retry_after > 65:
+                        break
+                    wait = max(e.retry_after + 2.0, 35.0 if attempt == 0 else 62.0)
+                    time.sleep(min(65.0, wait))
                 except Exception as e:
-                    err = e
+                    errs.append(f"{prov}: {e}")
                     time.sleep(min(6, 2 * (attempt + 1)))
-        raise RuntimeError(f"LLM call failed ({primary}): {err}")
+        raise RuntimeError(f"LLM call failed ({' | '.join(errs[:2])})")
 
 
 def build_context(hits: list[Hit], max_chars: int = config.MAX_CONTEXT_CHARS) -> str:
@@ -362,6 +380,12 @@ class StudyEngine:
                 f"- *Connect an AI provider (Gemini, Mistral, OpenAI, Anthropic, or Ollama) in Settings to auto-synthesize full UPSC revision notes.*"
             )
         else:
+            if config.MAX_CONTEXT_CHARS <= 12000:
+                budget = config.MAX_CONTEXT_CHARS * 2
+                total = sum(len(h.text) for h in hits)
+                if total > budget and hits:
+                    step = total / budget
+                    hits = [h for i, h in enumerate(hits) if int(i / step) != int((i - 1) / step) or i == 0]
             batches, cur, used = [], [], 0
             for h in hits:
                 if used + len(h.text) > config.MAX_CONTEXT_CHARS and cur:
@@ -373,14 +397,16 @@ class StudyEngine:
                 body = self._notes_final(build_context(batches[0]), checklist, chapter)
             else:
                 partials = []
+                pmtok = 1800 if config.MAX_CONTEXT_CHARS <= 12000 else None
                 for i, b in enumerate(batches, 1):
                     partials.append(self.llm.complete(
                         f"CONTEXT (part {i}/{len(batches)} of chapter '{chapter['chapter']}'):\n{build_context(b)}\n\n"
                         "Write compact working notes for this part only: every sub-topic, key definitions/mechanisms/"
                         "chronology/articles/institutions/exceptions, and likely Prelims traps. Cite every fact "
-                        "[source_file, p. X]."))
-                body = self._notes_final("\n\n".join(f"## PART {i} NOTES\n{p}" for i, p in enumerate(partials, 1)),
-                                         checklist, chapter, from_partials=True)
+                        "[source_file, p. X].", max_tokens=pmtok))
+                per_part = max(1200, (config.MAX_CONTEXT_CHARS - 600) // len(partials))
+                joined = "\n\n".join(f"## PART {i} NOTES\n{p[:per_part]}" for i, p in enumerate(partials, 1))
+                body = self._notes_final(joined, checklist, chapter, from_partials=True)
         md = header + body
         out_dir = config.EXPORT_DIR / "notes"
         out_dir.mkdir(exist_ok=True)
@@ -392,6 +418,9 @@ class StudyEngine:
 
     def _notes_final(self, context: str, checklist: str, chapter: dict, from_partials=False) -> str:
         src = "PARTIAL NOTES (already cited)" if from_partials else "CONTEXT"
+        if len(context) > config.MAX_CONTEXT_CHARS:
+            context = context[:config.MAX_CONTEXT_CHARS] + "\n\n[...trimmed to fit model context limit]"
+        mtok = 3000 if config.MAX_CONTEXT_CHARS <= 16000 else 6000
         return self.llm.complete(f"""{src} for NCERT chapter "{chapter['chapter']}" ({chapter['subject']}, Class {chapter['class_level']}):
 
 {context}
@@ -410,7 +439,7 @@ Extreme generalisations (only/all/never/always), swappable terms, subtle excepti
 - Prelims MCQ patterns this chapter feeds (statement-type, match-the-following, chronology).
 - Mains-style analytical framing: 3-4 likely question themes with a one-line approach.
 - CAPF Paper-I and Paper-II themes (internal security, society, governance, economy, contemporary issues) - tag every point that goes beyond the context with {OUTSIDE}.""",
-                                 max_tokens=6000)
+                                 max_tokens=mtok)
 
     # ================================================================ STAGE 2 - prelims PYQ drill
     def prelims_questions(self, topic_query: str, family: str | None = None, n: int = 10,

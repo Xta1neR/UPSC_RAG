@@ -67,17 +67,17 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "16384"))
 _DEFAULT_MODEL = {
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "qwen/qwen3.8-27b",
     "mistral": "mistral-small-latest",
     "ollama": "qwen2.5:7b",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-sonnet-4-6",
 }
 LLM_MODEL = os.getenv("UPSC_LLM_MODEL", _DEFAULT_MODEL.get(LLM_PROVIDER, "llama-3.3-70b-versatile"))
 LLM_MAX_TOKENS = 4096
 # characters of context per LLM call; longer chapters are map-reduced. Keep lower for local models.
-MAX_CONTEXT_CHARS = int(os.getenv("UPSC_MAX_CONTEXT_CHARS", "20000" if LLM_PROVIDER == "ollama" else "40000"))
+MAX_CONTEXT_CHARS = int(os.getenv("UPSC_MAX_CONTEXT_CHARS", "10000" if LLM_PROVIDER == "groq" else ("20000" if LLM_PROVIDER == "ollama" else "40000")))
 
 # --------------------------------------------------------------------------- ingestion
 MIN_TEXT_CHARS_PER_PAGE = 40     # below this, a page is treated as scanned -> OCR hook
