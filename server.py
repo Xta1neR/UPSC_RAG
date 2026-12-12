@@ -97,7 +97,25 @@ def auth(x_token: str = Header(default="")):
 
 
 def client_ip(req: Request) -> str:
-    return req.headers.get("fly-client-ip") or (req.client.host if req.client else "?")
+    if os.getenv("FLY_APP_NAME"):
+        fip = req.headers.get("fly-client-ip")
+        if fip:
+            return fip
+    return req.client.host if req.client else "?"
+
+
+_llm_hits: dict[str, list[float]] = {}
+_llm_lock = threading.Lock()
+
+
+def llm_rate_limit(req: Request, max_per_min: int = 20) -> None:
+    ip, now = client_ip(req), time.time()
+    with _llm_lock:
+        recent = [t for t in _llm_hits.get(ip, []) if now - t < 60.0]
+        if len(recent) >= max_per_min:
+            raise HTTPException(429, "Rate limit exceeded for AI requests. Please wait a minute.")
+        recent.append(now)
+        _llm_hits[ip] = recent
 
 
 open_api = APIRouter(prefix="/api")
@@ -264,7 +282,8 @@ def tag(body: dict):
 
 
 @api.post("/explain")
-def explain(body: dict):
+def explain(body: dict, request: Request):
+    llm_rate_limit(request)
     e = eng()
     qid = body["qid"]
     cached = e.state.get_explain("q:" + qid)
@@ -289,7 +308,8 @@ def more_mcqs(body: dict):
 
 # ----------------------------------------------------------------------------- Mains / grading
 @api.get("/mains/{qid}/skeleton")
-def skeleton(qid: str):
+def skeleton(qid: str, request: Request):
+    llm_rate_limit(request)
     e = eng()
     cached = e.state.get_explain("sk:" + qid)
     if cached:
@@ -314,7 +334,8 @@ class SubmitIn(BaseModel):
 
 
 @api.post("/submit")
-def submit(b: SubmitIn):
+def submit(b: SubmitIn, request: Request):
+    llm_rate_limit(request)
     e = eng()
     if not b.text.strip():
         raise HTTPException(400, "empty answer")
@@ -483,7 +504,8 @@ class ChatIn(BaseModel):
 
 
 @api.post("/chat")
-def chat(b: ChatIn):
+def chat(b: ChatIn, request: Request):
+    llm_rate_limit(request)
     e = eng()
     day = b.day or max(daily.sync_day(e.state), 1)
     return e.chat(b.question, scope=b.scope, day=day, history=b.history)
@@ -587,14 +609,25 @@ def admin_status(x_admin: str = Header(default="")):
                 data_dir=str(config.DATA_DIR), sprint_started=bool(e.state.get_meta("sprint_started")))
 
 
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
+
 @open_api.post("/admin/upload")
 async def admin_upload(request: Request, x_admin: str = Header(default="")):
     """Body = deploy_bundle.zip (corpus.sqlite + vectors.npz). Streams to disk, swaps files in, restarts."""
     _admin(x_admin)
     tmp = config.DATA_DIR / "upload.zip"
-    with open(tmp, "wb") as f:
-        async for chunk in request.stream():
-            f.write(chunk)
+    size = 0
+    try:
+        with open(tmp, "wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "upload exceeds 100 MB limit")
+                f.write(chunk)
+    except HTTPException:
+        tmp.unlink(missing_ok=True)
+        raise
     allowed = {"corpus.sqlite", "vectors.npz"}
     done = []
     with zipfile.ZipFile(tmp) as z:
