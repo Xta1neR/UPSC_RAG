@@ -215,6 +215,29 @@ def build_context(hits: list[Hit], max_chars: int = config.MAX_CONTEXT_CHARS) ->
     return "\n".join(out)
 
 
+_CITE_RE = re.compile(r"\[([^\[\]]+?\.pdf),\s*pp?\.\s*(\d+)(?:[-–](\d+))?\]", re.I)
+
+
+def verify_citations(text: str, hits: list[Hit]) -> list[str]:
+    """Return any [source_file, p. X] citations in `text` not backed by `hits`."""
+    unverified: list[str] = []
+    for m in _CITE_RE.finditer(text or ""):
+        sf = m.group(1).strip().lower()
+        p1 = int(m.group(2))
+        p2 = int(m.group(3) or p1)
+        matched = any(
+            h.meta.get("source_file", "").lower() == sf
+            and int(h.meta.get("page_start", 0) or 0) <= p2
+            and int(h.meta.get("page_end", 0) or 0) >= p1
+            for h in hits
+        )
+        if not matched:
+            cite = m.group(0)
+            if cite not in unverified:
+                unverified.append(cite)
+    return unverified
+
+
 def _slug(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", s).strip("_")[:60]
 
@@ -968,7 +991,10 @@ Return ONLY a JSON list: [{{"stem": "...", "options": {{"a":"","b":"","c":"","d"
                     temperature=0.25,
                     history=history,
                 )
-                return dict(answer_md=ans, citations=citations, used_llm=True)
+                bad_cites = verify_citations(ans, uniq)
+                if bad_cites:
+                    ans += f"\n\n*⚠ Unverified citation(s) not in retrieved passages: {', '.join(bad_cites)}*"
+                return dict(answer_md=ans, citations=citations, used_llm=True, unverified_citations=bad_cites)
             except Exception as ex:
                 llm_err = f"\n\n*AI synthesis fallback ({type(ex).__name__}): showing grounded RAG passages.*"
 

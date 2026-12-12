@@ -292,3 +292,30 @@ def now():
 
 def today():
     return now().date()
+
+
+# Common UPSC acronyms expanded during BM25 sparse retrieval
+UPSC_ACRONYMS = {
+    "dpsp": "directive principles state policy",
+    "fr": "fundamental rights",
+    "fd": "fundamental duties",
+    "cag": "comptroller auditor general",
+    "rbi": "reserve bank india",
+    "sebi": "securities exchange board",
+    "niti": "national institution transforming india",
+    "gst": "goods services tax",
+    "fdi": "foreign direct investment",
+    "bop": "balance payments",
+    "msp": "minimum support price",
+    "unfccc": "united nations framework convention climate change",
+    "iucn": "international union conservation nature",
+    "isro": "indian space research organisation",
+    "gdp": "gross domestic product",
+    "nbfc": "non banking financial company",
+    "pil": "public interest litigation",
+    "sc": "supreme court",
+    "hc": "high court",
+    "ec": "election commission",
+    "fc": "finance commission",
+    "ut": "union territory",
+}

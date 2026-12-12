@@ -36,6 +36,17 @@ def tokenize(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _STOP]
 
 
+def expand_query_tokens(text: str) -> list[str]:
+    """Tokenize query and append UPSC acronym expansions for BM25 matching."""
+    toks = tokenize(text)
+    extra: list[str] = []
+    for t in toks:
+        exp = config.UPSC_ACRONYMS.get(t)
+        if exp:
+            extra.extend(tokenize(exp))
+    return toks + extra
+
+
 # --------------------------------------------------------------------------- embeddings
 
 _fe = None
@@ -334,7 +345,7 @@ class HybridRetriever:
         pool = max(k * config.CANDIDATE_MULT, 20)
 
         # sparse
-        scores = self._bm25.get_scores(tokenize(query))
+        scores = self._bm25.get_scores(expand_query_tokens(query))
         bm_rank = [i for i in sorted(idx, key=lambda i: scores[i], reverse=True)[:pool] if scores[i] > 0]
         bm_ids = [self._rows[i][0] for i in bm_rank]
 
