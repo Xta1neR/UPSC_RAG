@@ -525,7 +525,7 @@ def chapter_spans(doc, pages, path: Path) -> tuple[list[tuple[str, int, int]], s
 
 
 # =========================================================================== PYQ splitting
-_Q_START = re.compile(r"(?m)^[ \t]*(?:Q(?:uestion)?\.?[ \t]*)?(\d{1,3})[ \t]*(?:[\.\):]|(?=[ \t]*\())[ \t]*(?=\S)")
+_Q_START = re.compile(r"(?m)^[ \t]*(Q(?:uestion)?\.?[ \t]*)?(\d{1,3})[ \t]*(?:[\.\):]|(?=[ \t]*\())[ \t]*(?=\S)")
 _HAS_OPTS = re.compile(r"\(?[a-d][\)\.][ \t]", re.I)
 _YEAR = re.compile(r"\b(19[89]\d|20[0-3]\d)\b")
 
@@ -542,13 +542,17 @@ def split_questions(full_text: str, page_of: list[tuple[int, int]], mains: bool)
 
     starts, last = [], 0
     for m in _Q_START.finditer(full_text):
-        num, off = int(m.group(1)), m.start()
+        has_q = bool(m.group(1))
+        num, off = int(m.group(2)), m.start()
         if not starts:
-            ok = num <= 3
+            ok = has_q or num <= 3
         else:
             prev = full_text[starts[-1][0]:off]
             prev_ok = (mains and len(prev) > 25) or _HAS_OPTS.search(prev) or re.search(r"\bAns", prev)
-            ok = bool(prev_ok) and (last < num <= last + (3 if mains else 6) or num == 1)
+            if has_q:
+                ok = bool(prev_ok)
+            else:
+                ok = bool(prev_ok) and (last < num <= last + (3 if mains else 6) or num == 1)
         if ok:
             starts.append((off, num))
             last = num
