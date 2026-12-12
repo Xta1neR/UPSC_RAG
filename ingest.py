@@ -114,7 +114,7 @@ def classify(path: Path) -> dict:
     if m:
         class_level = int(m.group(1))
     else:
-        m = re.search(r"\b(xii|xi|ix|x)\b", name)
+        m = re.search(r"(?:^|[^a-z0-9])(xii|xi|ix|x)(?:[^a-z0-9]|$)", name)
         if m:
             class_level = _ROMAN[m.group(1)]
     part = ""
@@ -472,13 +472,24 @@ def _toc_spans(doc, n_pages: int) -> list[tuple[str, int, int]]:
     return []
 
 
+def _is_plausible_chapter_tail(tail: str) -> bool:
+    if not tail:
+        return True
+    # Reject prose sentences like "Chapter I is on the French Revolution. Today..."
+    if tail[0].islower():
+        return False
+    if len(tail) > 90 or re.search(r"[.!?]\s+\S", tail):
+        return False
+    return True
+
+
 def _regex_spans(pages: list[tuple[int, str]]) -> list[tuple[str, int, int]]:
     heads: list[tuple[str, int]] = []
     for pno, text in pages:
         lines = [ln.strip() for ln in text.split("\n") if ln.strip()][:8]
         for j, ln in enumerate(lines):
             m = _CH_RE.match(ln)
-            if m:
+            if m and _is_plausible_chapter_tail(m.group(1).strip()):
                 tail = m.group(1).strip() or (lines[j + 1] if j + 1 < len(lines) else "")
                 parts = ln.split()
                 heads.append((f"{parts[0].title()} {parts[1]} - {tail}"[:100].strip(" -"), pno))
