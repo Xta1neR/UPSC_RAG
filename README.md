@@ -14,7 +14,7 @@ A full-fledged RAG-powered UPSC CSE preparation web app built to complete **NCER
 - **Daily Flow:** Daily Summary → Chapters to Read & Editable Revision Notes → Topic-Related Prelims PYQs → 1 Daily Mains Writing Question
 - **Weekly 6 DPPs:** Every 7th day (6 structured DPP sheets covering the week's 6 study days)
 - **Quarterly Grand Exams:** Every 15 days (Days 15, 30, 45, 60, 75) with +2 / −0.67 scoring and Topic Mastery Matrix
-- **Interactive RAG AI Tutor:** Grounded in 13,075+ NCERT & PYQ chunks with page citations (`Groq` primary + `Mistral` fallback)
+- **Interactive RAG AI Tutor:** Grounded in 16,500+ NCERT & PYQ chunks with page citations (`Gemini` / `Groq` / `Mistral`)
 
 ## Local Setup
 1. Copy `.env.example` to `.env` and add your `GROQ_API_KEY` and `MISTRAL_API_KEY`.
@@ -34,3 +34,13 @@ A full-fledged RAG-powered UPSC CSE preparation web app built to complete **NCER
    python export_index.py
    python deploy_upload.py https://<your-user>-<your-space>.hf.space deploy_bundle.zip
    ```
+
+## Slim 24/7 Runtime (Low-RAM / No Chroma or PyTorch)
+After indexing on your laptop, you can run the web app anywhere using only `requirements-cloud.txt` and ~105 MB of data (`data/corpus.sqlite`, `data/vectors.npz`, `data/state.sqlite`, `data/models/`):
+```bash
+pip install -r requirements-cloud.txt
+export UPSC_VECTORS=numpy
+export UPSC_EMBED_BACKEND=fastembed
+export UPSC_RERANK=0
+python server.py
+```

@@ -9,6 +9,4 @@ pillow
 pytesseract      # optional: OCR for scanned pages (also install the Tesseract binary)
 fastapi>=0.110
 uvicorn>=0.29
-streamlit>=1.36  # optional: old desktop UI (app.py)
-
 fastembed>=0.7
