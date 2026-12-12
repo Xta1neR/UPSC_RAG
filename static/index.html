@@ -3,29 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#e6f5f1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 <title>UPSC CSE 75-Day RAG Agent</title>
 <style>
 :root{
-  --bg:#090d1a;--bg2:#121831;--side:#0d1224;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.10);
-  --line:rgba(255,255,255,.09);--tx:#eef1ff;--mut:#95a0cb;--acc:#7c8cff;--acc2:#b57cff;
-  --ok:#2fd39a;--bad:#ff6b7a;--warn:#ffc857;--r:18px;--shadow:0 10px 30px rgba(0,0,0,.35)
+  --bg:#f5faf8;--bg2:#e8f3f0;--side:rgba(255,255,255,.86);
+  --card:rgba(255,255,255,.88);--card2:#edf4f2;--soft:#e4efec;
+  --line:rgba(15,45,40,.08);--tx:#0d1117;--mut:#687774;
+  --ink:#0d1117;--mint:#2dd4bf;--mint-d:#16b39f;--mint-bg:#d7f0eb;
+  --cream:#f5ebd3;--cream-b:#e3b34c;
+  --pink:#f5dce6;--pink-b:#d9729a;
+  --lav:#e2e8f6;--lav-b:#6b82d6;
+  --ok:#16b39f;--bad:#e05263;--warn:#d99418;
+  --r:24px;--shadow:0 12px 32px rgba(14,45,40,.06)
 }
-@media (prefers-color-scheme:light){:root{
-  --bg:#f4f6fc;--bg2:#e8ecfa;--side:#ffffff;--card:#ffffff;--card2:#eef1fc;--line:rgba(20,26,58,.09);
-  --tx:#141a3a;--mut:#5f6992;--shadow:0 8px 24px rgba(40,50,120,.08)
-}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.55 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{
   background:
-    radial-gradient(900px 500px at 85% -10%,rgba(124,140,255,.18),transparent),
-    radial-gradient(700px 500px at -10% 10%,rgba(181,124,255,.14),transparent),
+    radial-gradient(640px 500px at 90% -4%,rgba(45,212,191,.24),transparent 65%),
+    radial-gradient(520px 440px at 8% 18%,rgba(167,243,208,.18),transparent 62%),
     var(--bg);
   min-height:100vh;
 }
@@ -33,98 +35,156 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer}
 .layout{display:flex;min-height:100vh}
 .sidebar{
-  display:none;width:248px;flex:none;background:var(--side);border-right:1px solid var(--line);
-  padding:22px 14px;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;
+  display:none;width:248px;flex:none;background:var(--side);backdrop-filter:blur(18px);
+  border-right:1px solid var(--line);padding:22px 14px;flex-direction:column;gap:6px;
+  position:sticky;top:0;height:100vh;
 }
 .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px;border-bottom:1px solid var(--line);margin-bottom:8px}
-.brand-ico{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-weight:800;color:#fff;font-size:15px}
-.side-btn{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;color:var(--mut);font-weight:600;text-align:left;transition:.15s}
-.side-btn:hover{background:var(--card);color:var(--tx)}
-.side-btn.on{background:linear-gradient(135deg,rgba(124,140,255,.18),rgba(181,124,255,.14));color:var(--acc);border:1px solid rgba(124,140,255,.25)}
-.side-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.brand-ico{width:38px;height:38px;border-radius:12px;background:var(--ink);display:grid;place-items:center;font-weight:800;color:#fff;font-size:14px}
+.side-btn{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:99px;color:var(--mut);font-weight:600;text-align:left;transition:.15s}
+.side-btn:hover{background:var(--card2);color:var(--tx)}
+.side-btn.on{background:var(--ink);color:#fff}
+.side-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .main{flex:1;min-width:0}
-.app{max-width:960px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 18px calc(98px + env(safe-area-inset-bottom))}
+.app{max-width:920px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(102px + env(safe-area-inset-bottom))}
 @media (min-width:860px){
   .sidebar{display:flex}
   nav#nav{display:none !important}
   .app{padding:28px 34px 56px}
 }
-h1{font-size:26px;margin:0;letter-spacing:-.5px}
-h2{font-size:18px;margin:22px 0 10px;display:flex;align-items:center;gap:8px}
+h1{font-size:29px;margin:0;letter-spacing:-.7px;line-height:1.15;font-weight:700}
+h2{font-size:17px;margin:22px 0 10px;display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.2px}
 .mut{color:var(--mut)}.small{font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin:12px 0;box-shadow:var(--shadow);backdrop-filter:blur(14px)}
 .row{display:flex;align-items:center;gap:12px}.grow{flex:1;min-width:0}.between{justify-content:space-between}.wrap{flex-wrap:wrap}
-.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:24px;padding:22px 24px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
-.hero:after{content:"";position:absolute;right:-40px;top:-40px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.14)}
-.ring{--p:0;width:78px;height:78px;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),rgba(255,255,255,.25) 0);display:grid;place-items:center;flex:none;position:relative;z-index:1}
-.ring>div{width:62px;height:62px;border-radius:50%;background:#595ee0;display:grid;place-items:center;font-weight:700;font-size:17px;line-height:1}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600;background:rgba(255,255,255,.2)}
+
+/* Topbar */
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.icon-btn{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.92);border:1px solid var(--line);display:grid;place-items:center;box-shadow:0 4px 12px rgba(14,45,40,.05);transition:.15s}
+.icon-btn:hover{transform:translateY(-1px)}
+.icon-btn svg{width:19px;height:19px;stroke:var(--ink);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.streak-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:99px;background:rgba(255,255,255,.92);border:1px solid var(--line);font-size:13px;font-weight:700;box-shadow:0 4px 12px rgba(14,45,40,.04)}
+
+/* Filter pills */
+.pills{display:flex;gap:8px;overflow-x:auto;padding:12px 0 6px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pill{flex:none;padding:8px 16px;border-radius:99px;background:var(--soft);color:var(--mut);font-size:13px;font-weight:600;transition:.15s}
+.pill.on{background:var(--ink);color:#fff}
+
+/* 2x2 Pastel Bento Grid */
+.bento{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:12px 0}
+.tile{border-radius:24px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;min-height:142px;text-align:left;position:relative;transition:.16s;border:1px solid rgba(15,45,40,.05);box-shadow:0 8px 24px rgba(14,45,40,.04)}
+.tile:hover{transform:translateY(-2px)}
+.tile.t-mint{background:var(--mint-bg)}
+.tile.t-cream{background:var(--cream)}
+.tile.t-pink{background:var(--pink)}
+.tile.t-lav{background:var(--lav)}
+.tile-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tile-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:rgba(13,17,23,.55)}
+.arr{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.88);display:grid;place-items:center;font-size:15px;font-weight:700;color:var(--ink);flex:none;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.tile-title{font-size:17px;font-weight:700;line-height:1.2;letter-spacing:-.3px;margin:8px 0 3px;color:var(--ink)}
+.tile-sub{font-size:12px;color:rgba(13,17,23,.65);font-weight:500}
+.tile-bar{height:5px;border-radius:99px;background:rgba(13,17,23,.09);overflow:hidden;margin-top:10px}
+.tile-bar>i{display:block;height:100%;border-radius:99px;background:var(--mint-d);transition:width .4s}
+.tile.t-cream .tile-bar>i{background:var(--cream-b)}
+.tile.t-pink .tile-bar>i{background:var(--pink-b)}
+.tile.t-lav .tile-bar>i{background:var(--lav-b)}
+
+/* Frosted list row (Top Mentors / Modules style) */
+.mod-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:13px 14px;margin:9px 0;box-shadow:0 6px 18px rgba(14,45,40,.04);text-align:left;width:100%;transition:.15s}
+.mod-row:hover{border-color:rgba(22,179,159,.4)}
+.mod-ico{width:42px;height:42px;border-radius:14px;background:var(--card2);display:grid;place-items:center;font-size:19px;flex:none}
+
+/* Onboarding / Lock Launch Button */
+.onboard{max-width:420px;margin:16px auto;text-align:center}
+.onboard-card{background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:30px;padding:28px 24px 30px;box-shadow:var(--shadow);margin-top:14px}
+.cta-ring{width:84px;height:84px;border-radius:50%;padding:5px;border:2px solid rgba(45,212,191,.45);display:inline-grid;place-items:center;margin:18px auto 0;transition:.16s}
+.cta-ring:hover{transform:scale(1.04)}
+.cta-orb{width:68px;height:68px;border-radius:50%;background:var(--mint);color:var(--ink);font-size:24px;font-weight:700;display:grid;place-items:center;box-shadow:0 10px 24px rgba(45,212,191,.35)}
+
+/* Calendar Timetable (Right phone style) */
+.cal-card{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:18px;box-shadow:var(--shadow);margin:12px 0}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.cal-nav{display:flex;gap:6px}
+.cal-nav button{width:32px;height:32px;border-radius:50%;background:var(--card2);display:grid;place-items:center;font-weight:700}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center}
+.cal-dow{font-size:11px;font-weight:700;color:var(--mut);padding-bottom:4px}
+.cal-day{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:1.5px dashed rgba(13,17,23,.14);color:var(--tx);position:relative;transition:.14s;margin:auto;width:38px;height:38px}
+.cal-day:hover{border-color:var(--mint-d)}
+.cal-day.done{background:var(--mint);border-color:var(--mint);color:#0b2622}
+.cal-day.today{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:0 4px 12px rgba(13,17,23,.25)}
+.cal-day.exam{border-style:solid;border-color:var(--cream-b)}
+.cal-day.dpp{border-style:solid;border-color:var(--lav-b)}
+.cal-day.sel{outline:2.5px solid var(--mint-d);outline-offset:2px}
+.cal-dot{position:absolute;bottom:3px;width:4px;height:4px;border-radius:50%;background:var(--warn)}
+
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600;background:var(--card2);color:var(--tx)}
 .chip.dark{background:var(--card2);color:var(--mut)}
-.chip.ok{background:rgba(47,211,154,.18);color:var(--ok)}
-.chip.warn{background:rgba(255,200,87,.2);color:var(--warn)}
-.step-badge{width:26px;height:26px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;display:inline-grid;place-items:center;font-size:13px;font-weight:800;flex:none}
+.chip.ok{background:rgba(22,179,159,.14);color:var(--ok)}
+.chip.warn{background:rgba(217,148,24,.16);color:var(--warn)}
+.step-badge{width:24px;height:24px;border-radius:8px;background:var(--ink);color:#fff;display:inline-grid;place-items:center;font-size:12px;font-weight:800;flex:none}
 .task{display:flex;gap:14px;align-items:center;width:100%;text-align:left;transition:.15s}
-.task:hover{border-color:rgba(124,140,255,.45)}
-.ico{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:21px;background:var(--card2);flex:none}
-.bar{height:7px;border-radius:9px;background:var(--card2);overflow:hidden;margin-top:8px}
-.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:9px;transition:width .4s}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 16px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-weight:700;text-align:center;box-shadow:0 8px 20px rgba(124,140,255,.28)}
+.task:hover{border-color:rgba(22,179,159,.45)}
+.ico{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:19px;background:var(--card2);flex:none}
+.bar{height:6px;border-radius:9px;background:var(--card2);overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--mint);border-radius:9px;transition:width .4s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 18px;border-radius:99px;background:var(--ink);color:#fff;font-weight:700;text-align:center;box-shadow:0 8px 20px rgba(13,17,23,.14);transition:.15s}
+.btn:hover{opacity:.93}
 .btn.ghost{background:var(--card2);color:var(--tx);box-shadow:none;border:1px solid var(--line)}
-.btn.ok{background:linear-gradient(135deg,#1fbf8a,#2fd39a)}
+.btn.ok{background:var(--mint);color:#0b2622;box-shadow:0 8px 20px rgba(45,212,191,.28)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.sm{width:auto;padding:8px 14px;border-radius:11px;font-size:13px}
-nav#nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--line);z-index:20}
-nav#nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mut);padding:4px 10px;border-radius:12px;font-weight:600}
-nav#nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav#nav button.on{color:var(--acc);background:var(--card)}
+.btn.sm{width:auto;padding:8px 15px;border-radius:99px;font-size:13px}
+nav#nav{position:fixed;left:14px;right:14px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;padding:7px 8px;background:rgba(255,255,255,.92);backdrop-filter:blur(18px);border:1px solid var(--line);border-radius:99px;box-shadow:0 12px 30px rgba(14,45,40,.10);z-index:20}
+nav#nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mut);padding:5px 12px;border-radius:99px;font-weight:600}
+nav#nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+nav#nav button.on{color:#fff;background:var(--ink)}
 .sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;animation:up .22s ease;padding-bottom:calc(34px + env(safe-area-inset-bottom))}
 @keyframes up{from{transform:translateY(28px);opacity:0}to{transform:none;opacity:1}}
-.sheet header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
-.sheet header .back{width:38px;height:38px;border-radius:12px;background:var(--card2);font-size:20px;display:grid;place-items:center}
+.sheet header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:rgba(245,250,248,.90);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.sheet header .back{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.95);border:1px solid var(--line);font-size:20px;display:grid;place-items:center}
 .sheet .in{max-width:780px;margin:0 auto;padding:16px 18px}
-.opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:13px 14px;margin:9px 0;border-radius:14px;background:var(--card);border:1.5px solid var(--line);transition:.15s}
-.opt b{flex:none;width:28px;height:28px;border-radius:9px;background:var(--card2);display:grid;place-items:center;font-size:13px}
-.opt:active{transform:scale(.99)}.opt.sel{border-color:var(--acc)}
-.opt.right{border-color:var(--ok);background:rgba(47,211,154,.14)}.opt.right b{background:var(--ok);color:#fff}
-.opt.wrong{border-color:var(--bad);background:rgba(255,107,122,.13)}.opt.wrong b{background:var(--bad);color:#fff}
+.opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;padding:13px 14px;margin:9px 0;border-radius:16px;background:var(--card);border:1.5px solid var(--line);transition:.15s}
+.opt b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--card2);display:grid;place-items:center;font-size:13px}
+.opt:active{transform:scale(.99)}.opt.sel{border-color:var(--ink)}
+.opt.right{border-color:var(--ok);background:rgba(45,212,191,.16)}.opt.right b{background:var(--ok);color:#fff}
+.opt.wrong{border-color:var(--bad);background:rgba(224,82,99,.12)}.opt.wrong b{background:var(--bad);color:#fff}
 .opt.dim{opacity:.55}
 .qstem{font-size:16px;font-weight:600;line-height:1.6;white-space:pre-wrap;word-break:break-word;overflow:visible}
 .tags{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-.tags button{padding:7px 12px;border-radius:99px;background:var(--card2);font-size:13px;font-weight:600}
-.tags button.on{background:var(--acc);color:#fff}
-.md h2,.md h3,.md h4,.md h5{margin:16px 0 6px;line-height:1.25}.md h2{font-size:20px}.md h3{font-size:17px}.md h4{font-size:15px;color:var(--acc)}
+.tags button{padding:7px 14px;border-radius:99px;background:var(--soft);color:var(--mut);font-size:13px;font-weight:600}
+.tags button.on{background:var(--ink);color:#fff}
+.md h2,.md h3,.md h4,.md h5{margin:16px 0 6px;line-height:1.25}.md h2{font-size:19px}.md h3{font-size:16px}.md h4{font-size:15px;color:var(--mint-d)}
 .md p{margin:8px 0}.md ul,.md ol{padding-left:22px;margin:6px 0}.md li{margin:4px 0}
-.md code{background:var(--card2);padding:1px 6px;border-radius:6px;font-size:.9em}
-.md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--acc);background:var(--card);border-radius:0 10px 10px 0}
+.md code{background:var(--card2);padding:2px 6px;border-radius:6px;font-size:.9em}
+.md blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--mint);background:var(--card2);border-radius:0 12px 12px 0}
 .md table{border-collapse:collapse;display:block;overflow-x:auto;font-size:14px;margin:10px 0}.md th,.md td{border:1px solid var(--line);padding:6px 9px;white-space:nowrap}.md th{background:var(--card2)}
-.cite{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(124,140,255,.18);color:var(--acc);white-space:nowrap;font-weight:600}
-.outside{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,200,87,.2);color:var(--warn);white-space:nowrap;font-weight:600}
-textarea,input.field,select.field{width:100%;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--tx);padding:12px 14px;outline:none}
-textarea:focus,input.field:focus,select.field:focus{border-color:var(--acc)}
+.cite{font-size:11px;padding:2px 9px;border-radius:99px;background:var(--mint-bg);color:#0f5c52;white-space:nowrap;font-weight:600}
+.outside{font-size:11px;padding:2px 9px;border-radius:99px;background:var(--cream);color:#7a5308;white-space:nowrap;font-weight:600}
+textarea,input.field,select.field{width:100%;border-radius:16px;border:1.5px solid var(--line);background:rgba(255,255,255,.95);color:var(--tx);padding:12px 14px;outline:none}
+textarea:focus,input.field:focus,select.field:focus{border-color:var(--mint-d)}
 textarea{min-height:160px;resize:vertical}
-.toast{position:fixed;left:50%;bottom:calc(94px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:14px;font-weight:600;z-index:99;animation:up .2s}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;font-weight:600;z-index:99;animation:up .2s}
 .tl{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:stretch;margin:8px 0;width:100%;text-align:left}
-.dn{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-weight:800;background:var(--card2)}
-.tl.today .dn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
-.tl.done .dn{background:var(--ok);color:#fff}
-.tl.exam .dn{background:rgba(255,200,87,.22);color:var(--warn);border:1px solid rgba(255,200,87,.45)}
-.tl .bx{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
-.tl.today .bx{border-color:var(--acc)}
+.dn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--card2)}
+.tl.today .dn{background:var(--ink);color:#fff}
+.tl.done .dn{background:var(--mint);color:#0b2622}
+.tl.exam .dn{background:var(--cream);color:#7a5308;border:1.5px solid var(--cream-b)}
+.tl .bx{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 14px}
+.tl.today .bx{border-color:var(--ink)}
 .big{font-size:28px;font-weight:800;letter-spacing:-1px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--card2);border-top-color:var(--acc);animation:sp 1s linear infinite;margin:0 auto}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--card2);border-top-color:var(--mint-d);animation:sp 1s linear infinite;margin:0 auto}
 @keyframes sp{to{transform:rotate(360deg)}}
-.bars{display:flex;gap:8px;align-items:flex-end;height:90px}.bars div{flex:1;border-radius:8px 8px 4px 4px;background:linear-gradient(var(--acc),var(--acc2));min-height:4px}
-.center{text-align:center;padding:48px 12px}
-.lock{display:grid;place-items:center;min-height:80vh;text-align:center}
-.chat-wrap{display:flex;flex-direction:column;gap:10px;min-height:380px;max-height:58vh;overflow-y:auto;padding:4px 2px}
-.msg{padding:12px 15px;border-radius:16px;max-width:92%;line-height:1.5}
-.msg.u{align-self:flex-end;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-bottom-right-radius:4px}
-.msg.a{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;width:100%}
-.chap-row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
-.chap-row:last-child{border-bottom:0;padding-bottom:0}
-.chk{width:24px;height:24px;border-radius:8px;border:2px solid var(--mut);display:grid;place-items:center;flex:none;margin-top:2px;font-size:13px;font-weight:800}
-.chk.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.bars{display:flex;gap:8px;align-items:flex-end;height:90px}.bars div{flex:1;border-radius:8px 8px 4px 4px;background:var(--mint);min-height:4px}
+.center{text-align:center;padding:42px 12px}
+.lock{display:grid;place-items:center;min-height:82vh;text-align:center}
+.chat-wrap{display:flex;flex-direction:column;gap:10px;min-height:360px;max-height:56vh;overflow-y:auto;padding:4px 2px}
+.msg{padding:12px 15px;border-radius:18px;max-width:92%;line-height:1.5}
+.msg.u{align-self:flex-end;background:var(--ink);color:#fff;border-bottom-right-radius:4px}
+.msg.a{align-self:flex-start;background:rgba(255,255,255,.95);border:1px solid var(--line);border-bottom-left-radius:4px;width:100%}
+.chap-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:13px 14px;margin:9px 0;box-shadow:0 6px 18px rgba(14,45,40,.04)}
+.chk{width:26px;height:26px;border-radius:50%;border:2px solid rgba(13,17,23,.22);display:grid;place-items:center;flex:none;font-size:13px;font-weight:800}
+.chk.on{background:var(--mint);border-color:var(--mint);color:#0b2622}
 </style>
 </head>
 <body>
@@ -138,7 +198,21 @@ textarea{min-height:160px;resize:vertical}
 "use strict";
 const $ = s => document.querySelector(s);
 let TOKEN = localStorage.getItem("token") || "";
-const S = {tab: "today", today: null, plan: null, stats: null, chat: [], chatScope: "today"};
+const S = {tab: "today", today: null, plan: null, stats: null, chat: [], chatScope: "today", filter: "all", qtr: 0, selDay: 0};
+
+const BOOKS_SVG = `<svg width="168" height="140" viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="90" cy="136" rx="68" ry="10" fill="#D5ECE7"/>
+  <rect x="26" y="106" width="124" height="22" rx="6" fill="#70B6C9"/>
+  <rect x="34" y="110" width="110" height="12" rx="3" fill="#EFF7F6"/>
+  <rect x="36" y="84" width="112" height="20" rx="5" fill="#7D628B"/>
+  <rect x="42" y="88" width="98" height="10" rx="2" fill="#F4F0F7"/>
+  <rect x="24" y="64" width="126" height="18" rx="5" fill="#9BC9C3"/>
+  <rect x="32" y="68" width="110" height="9" rx="2" fill="#F2F9F8"/>
+  <rect x="38" y="42" width="114" height="20" rx="5" fill="#5A96A8"/>
+  <rect x="46" y="46" width="98" height="10" rx="2" fill="#ECF6F9"/>
+  <rect x="30" y="18" width="118" height="22" rx="6" fill="#89B8B2"/>
+  <rect x="38" y="22" width="102" height="11" rx="3" fill="#F5FAF9"/>
+</svg>`;
 
 function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function fmtStem(s){
@@ -191,7 +265,7 @@ const TAGS = {concept_gap:"Concept gap", misread_question:"Misread", factual_tra
 let sheetStack = [];
 function openSheet(title, html, mount) {
   const el = document.createElement("div"); el.className = "sheet";
-  el.innerHTML = `<header><button class="back" aria-label="back">‹</button><div class="grow"><b>${esc(title)}</b></div></header><div class="in">${html}</div>`;
+  el.innerHTML = `<header><button class="back" aria-label="back">←</button><div class="grow"><b>${esc(title)}</b></div></header><div class="in">${html}</div>`;
   document.body.appendChild(el); sheetStack.push(el);
   el.querySelector(".back").onclick = () => closeSheet();
   document.body.style.overflow = "hidden";
@@ -207,8 +281,13 @@ history.pushState && window.addEventListener("popstate", () => { if (sheetStack.
 
 function lockScreen(msg) {
   $("#nav").style.display = "none"; $("#sidebar").style.display = "none";
-  $("#app").innerHTML = `<div class="lock"><div><div style="font-size:54px">🔒</div><h1>UPSC 75-Day Studio</h1><p class="mut">${msg||"Enter your passphrase"}</p>
-  <input id="pin" class="field" type="password" autocomplete="current-password" style="width:260px;text-align:center"><br><br><button class="btn" id="go" style="max-width:260px;margin:auto">Unlock</button></div></div>`;
+  $("#app").innerHTML = `<div class="lock"><div class="onboard">${BOOKS_SVG}
+    <div class="onboard-card">
+      <h1>Welcome to a New<br>Way of UPSC Prep</h1>
+      <p class="mut small" style="margin:10px 0 18px">${esc(msg || "Enter your passphrase to unlock your 75-day NCERT & PYQ workspace.")}</p>
+      <input id="pin" class="field" type="password" autocomplete="current-password" placeholder="Passphrase" style="max-width:260px;text-align:center">
+      <div><button class="cta-ring" id="go" aria-label="Unlock"><div class="cta-orb">↗</div></button></div>
+    </div></div></div>`;
   const go = async () => {
     const r = await fetch("/api/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({pin: $("#pin").value})});
     if (r.ok) { TOKEN = (await r.json()).token; localStorage.setItem("token", TOKEN); boot(); }
@@ -230,24 +309,32 @@ async function loadToday(quiet) {
 function renderToday() {
   const d = S.today, A = $("#app");
   if (d.status === "setup") {
-    A.innerHTML = `<div class="center"><div style="font-size:54px">🚀</div><h2>Start Your 75-Day UPSC CSE Foundation</h2>` + (d.has_index ?
-      `<p class="mut">Your NCERTs & PYQs are indexed and ready. Choose when Day 1 begins:</p><div style="max-width:340px;margin:20px auto"><button class="btn" id="s0" style="margin-bottom:10px">Start Today (Day 1 Now)</button><button class="btn ghost" id="s1">Schedule for Tomorrow (5 AM)</button></div>` :
-      `<p class="mut">The corpus index hasn't been uploaded yet.</p><button class="btn sm" onclick="loadToday()">Check again</button>`) + `</div>`;
+    A.innerHTML = `<div class="onboard">${BOOKS_SVG}
+      <div class="onboard-card">
+        <h1>Welcome to Your<br>75-Day UPSC Journey</h1>
+        <p class="mut small" style="margin:10px 0 14px">${d.has_index
+          ? "Your NCERTs, Prelims & Mains PYQs are indexed and ready. Tap below to begin Day 1."
+          : "The corpus index hasn't been uploaded yet."}</p>` +
+        (d.has_index
+          ? `<button class="cta-ring" id="s0" title="Start Day 1 Now"><div class="cta-orb">↗</div></button>
+             <div style="margin-top:14px"><button class="btn ghost sm" id="s1">Schedule for Tomorrow (5 AM)</button></div>`
+          : `<button class="btn sm" onclick="loadToday()">Check again</button>`) +
+      `</div></div>`;
     const st = async t => { await api("/start", {method: "POST", body: {tomorrow: t}}); loadToday(); };
     if (d.has_index) { $("#s0").onclick = () => st(false); $("#s1").onclick = () => st(true); }
     return;
   }
   if (d.status === "not_started") {
-    A.innerHTML = `<div class="center"><div style="font-size:54px">🌅</div><h2>Your 75-Day Sprint starts ${esc(d.starts)}</h2><p class="mut">Want to begin right now instead?</p><button class="btn sm" id="startNow">Start Today</button></div>`;
+    A.innerHTML = `<div class="onboard">${BOOKS_SVG}<div class="onboard-card"><h1>Starts ${esc(d.starts)}</h1><p class="mut small">Want to begin Day 1 right now instead?</p><button class="cta-ring" id="startNow"><div class="cta-orb">↗</div></button></div></div>`;
     $("#startNow").onclick = async () => { await api("/start", {method: "POST", body: {tomorrow: false}}); loadToday(); };
     return;
   }
   if (d.status === "generating") {
-    A.innerHTML = `<div class="center"><div class="spin"></div><h2>Preparing Day ${d.day} Packet…</h2><p class="mut">Building your Daily Summary, Revision Notes, Topic PYQs & Mains Question.</p></div>`;
+    A.innerHTML = `<div class="center"><div class="spin"></div><h2 style="justify-content:center">Preparing Day ${d.day} Packet…</h2><p class="mut small">Building your Daily Summary, Revision Notes, Topic PYQs & Mains Question.</p></div>`;
     return;
   }
   if (d.status === "error") {
-    A.innerHTML = `<div class="center"><div style="font-size:48px">⚠️</div><h2>Generation failed</h2><p class="mut small">${esc(d.msg)}</p><button class="btn sm" id="rt">Retry</button></div>`;
+    A.innerHTML = `<div class="center"><div style="font-size:44px">⚠️</div><h2 style="justify-content:center">Generation failed</h2><p class="mut small">${esc(d.msg)}</p><button class="btn sm" id="rt">Retry</button></div>`;
     $("#rt").onclick = async () => { await api("/today?retry=1"); loadToday(); };
     return;
   }
@@ -259,35 +346,79 @@ function renderToday() {
   const readSet = new Set(d.read_chapters || []);
   const customMap = d.custom_notes || {};
   const items = plan.items || [];
+  const readCount = items.filter(it => readSet.has(`${it.source_file}||${it.chapter}`)).length;
+  const readPct = items.length ? Math.round(readCount / items.length * 100) : 0;
+  const mcqPct = totalMcq ? Math.round(doneMcq / totalMcq * 100) : 0;
 
-  let h = `<div class="hero"><div class="row wrap"><div class="grow">
-    <div class="small" style="opacity:.88">UPSC CSE Foundation · Quarter ${qtr} of 5</div>
-    <h1>Day ${d.day}${d.day <= d.total_days ? `<span style="font-weight:500;font-size:16px"> / ${d.total_days}</span>` : ""}</h1>
-    <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">
-      <span class="chip">${ico} ${label}</span>
-      <span class="chip">🔥 ${d.streak} day streak</span>
-      ${d.llm_available ? '<span class="chip">🤖 AI Connected</span>' : '<span class="chip">📚 RAG Mode</span>'}
-    </div></div>
-    <div class="ring" style="--p:${pct}"><div>${pct}%</div></div></div></div>`;
-
-  if (p.errors && p.errors.length) {
-    h += `<div class="card small" style="border-color:var(--warn)">⚠️ ${p.errors.length} part(s) had issues. <a href="#" id="regen" style="color:var(--acc);font-weight:700">Regenerate</a></div>`;
-  }
-
-  // 1. DAILY SUMMARY
-  h += `<h2><span class="step-badge">1</span> Daily Summary</h2>
-  <div class="card">
-    ${md(p.summary || plan.note || "Focus on today's NCERT chapters, topic PYQs, and Mains answer writing.")}
-    <div class="row wrap" style="margin-top:12px">
-      <button class="btn ghost sm" data-act="ask">🤖 Ask RAG AI Tutor about Today</button>
+  let h = `<div class="topbar">
+    <button class="icon-btn" data-nav="plan" title="75-Day Timetable">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </button>
+    <div class="row" style="gap:8px">
+      <span class="streak-pill">🔥 ${d.streak}d · Q${qtr}/5</span>
+      <button class="icon-btn" data-nav="settings" title="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-3.5 5-5 8-5s6.2 1.5 8 5"/></svg>
+      </button>
     </div>
   </div>`;
 
+  h += `<h1>Day ${d.day} of ${d.total_days}<br><span style="font-weight:500;color:var(--mut);font-size:21px">${esc(label)} · ${pct}% Sprint</span></h1>`;
+
+  h += `<div class="pills" id="dayPills">
+    <button class="pill ${S.filter === "all" ? "on" : ""}" data-f="all">All</button>
+    <button class="pill ${S.filter === "chapters" ? "on" : ""}" data-f="chapters">Chapters (${items.length})</button>
+    <button class="pill ${S.filter === "pyqs" ? "on" : ""}" data-f="pyqs">Prelims (${doneMcq}/${totalMcq})</button>
+    <button class="pill ${S.filter === "mains" ? "on" : ""}" data-f="mains">Mains</button>
+    <button class="pill" data-act="ask">🤖 AI Tutor</button>
+  </div>`;
+
+  if (p.errors && p.errors.length) {
+    h += `<div class="card small" style="border-color:var(--warn)">⚠️ ${p.errors.length} part(s) had issues. <a href="#" id="regen" style="color:var(--mint-d);font-weight:700">Regenerate</a></div>`;
+  }
+
+  // 2x2 Pastel Bento Grid (matching reference center phone)
+  if (S.filter === "all") {
+    h += `<div class="bento">
+      <button class="tile t-mint" data-act="ask">
+        <div class="tile-top"><span class="tile-tag">RAG Tutor</span><span class="arr">↗</span></div>
+        <div><div class="tile-title">Ask AI<br>Mentor</div><div class="tile-sub">${d.llm_available ? "AI + NCERTs" : "RAG Passages"}</div><div class="tile-bar"><i style="width:${pct}%"></i></div></div>
+      </button>
+      <button class="tile t-cream" data-fjump="chapters">
+        <div class="tile-top"><span class="tile-tag">Foundation</span><span class="arr">↗</span></div>
+        <div><div class="tile-title">NCERT<br>Chapters</div><div class="tile-sub">${readCount}/${items.length || (p.notes || []).length} completed</div><div class="tile-bar"><i style="width:${readPct}%"></i></div></div>
+      </button>
+      <button class="tile t-pink" data-act="mcq">
+        <div class="tile-top"><span class="tile-tag">+2 / −0.67</span><span class="arr">↗</span></div>
+        <div><div class="tile-title">Prelims<br>PYQ Drill</div><div class="tile-sub">${doneMcq}/${totalMcq} answered</div><div class="tile-bar"><i style="width:${mcqPct}%"></i></div></div>
+      </button>`;
+    if (p.exam) {
+      h += `<button class="tile t-lav" data-act="exam">
+        <div class="tile-top"><span class="tile-tag">Milestone</span><span class="arr">↗</span></div>
+        <div><div class="tile-title">Grand<br>Exam #${p.exam.id}</div><div class="tile-sub">${p.exam.n_mcq} MCQs · ${p.exam.n_mains} Mains</div><div class="tile-bar"><i style="width:35%"></i></div></div>
+      </button>`;
+    } else if (p.dpp && p.dpp.length) {
+      h += `<button class="tile t-lav" data-act="dpp">
+        <div class="tile-top"><span class="tile-tag">Weekly Pack</span><span class="arr">↗</span></div>
+        <div><div class="tile-title">6 DPP<br>Sheets</div><div class="tile-sub">Attempt & grade</div><div class="tile-bar"><i style="width:45%"></i></div></div>
+      </button>`;
+    } else {
+      h += `<button class="tile t-lav" data-act="mains">
+        <div class="tile-top"><span class="tile-tag">GS-${(p.mains && p.mains[0] && p.mains[0].gs_paper) || 1}</span><span class="arr">↗</span></div>
+        <div><div class="tile-title">Daily Mains<br>Writing</div><div class="tile-sub">${(p.mains || []).length} prompt · rubric</div><div class="tile-bar"><i style="width:50%"></i></div></div>
+      </button>`;
+    }
+    h += `</div>`;
+  }
+
+  // 1. DAILY SUMMARY
+  if (S.filter === "all") {
+    h += `<h2>Daily Briefing</h2>
+    <div class="card">${md(p.summary || plan.note || "Focus on today's NCERT chapters, topic PYQs, and Mains answer writing.")}</div>`;
+  }
+
   // 2. CHAPTERS TO READ & REVISION NOTES
-  if (items.length || (p.notes && p.notes.length)) {
-    const readCount = items.filter(it => readSet.has(`${it.source_file}||${it.chapter}`)).length;
-    h += `<h2><span class="step-badge">2</span> Chapters to Read & Revision Notes <span class="chip dark">${readCount}/${items.length} read</span></h2>`;
-    h += `<div class="card">`;
+  if ((S.filter === "all" || S.filter === "chapters") && (items.length || (p.notes && p.notes.length))) {
+    h += `<div class="row between" id="sec-chapters"><h2 style="margin:18px 0 8px">Today's Chapters</h2><span class="small mut">${readCount}/${items.length} read</span></div>`;
     if (items.length) {
       items.forEach((it, idx) => {
         const key = `${it.source_file}||${it.chapter}`;
@@ -297,66 +428,64 @@ function renderToday() {
           <button class="chk ${isRead ? "on" : ""}" data-read-sf="${esc(it.source_file)}" data-read-ch="${esc(it.chapter)}" data-is="${isRead ? 1 : 0}" title="Mark chapter read">${isRead ? "✓" : ""}</button>
           <div class="grow">
             <b>${esc(it.chapter)}</b>
-            <div class="small mut">${esc(it.subject)} · Class ${it.class_level} · ${esc(it.source_file)} (pp. ${esc(it.pages)})</div>
-            <div class="row wrap" style="margin-top:8px;gap:8px">
-              <button class="btn ghost sm" data-readchap-sf="${esc(it.source_file)}" data-readchap-ch="${esc(it.chapter)}" data-readchap-och="${esc(it.orig_chapter || it.chapter)}" data-readchap-ps="${it.page_start ?? ""}" data-readchap-pe="${it.page_end ?? ""}">📖 Read Chapter</button>
-              ${noteObj ? `<button class="btn sm" data-note-i="${idx}">📝 Revision Notes${customMap[key] ? " (Edited)" : ""}</button>` : ""}
+            <div class="small mut">${esc(it.subject)} · Class ${it.class_level} · pp. ${esc(it.pages)}</div>
+            <div class="row wrap" style="margin-top:8px;gap:6px">
+              <button class="pill" style="padding:5px 12px;font-size:12px" data-readchap-sf="${esc(it.source_file)}" data-readchap-ch="${esc(it.chapter)}" data-readchap-och="${esc(it.orig_chapter || it.chapter)}" data-readchap-ps="${it.page_start ?? ""}" data-readchap-pe="${it.page_end ?? ""}">📖 Read</button>
+              ${noteObj ? `<button class="pill on" style="padding:5px 12px;font-size:12px" data-note-i="${idx}">📝 Notes${customMap[key] ? " *" : ""}</button>` : ""}
             </div>
           </div>
+          <button class="arr" data-readchap-sf="${esc(it.source_file)}" data-readchap-ch="${esc(it.chapter)}" data-readchap-och="${esc(it.orig_chapter || it.chapter)}" data-readchap-ps="${it.page_start ?? ""}" data-readchap-pe="${it.page_end ?? ""}" aria-label="Open chapter">↗</button>
         </div>`;
       });
     } else if (p.notes && p.notes.length) {
       p.notes.forEach((n, idx) => {
-        h += `<button class="card task" data-note-i="${idx}"><div class="ico">📝</div><div class="grow"><b>${esc(n.chapter)}</b><div class="small mut">${esc(n.subject)}</div></div><span class="mut">›</span></button>`;
+        h += `<button class="mod-row" data-note-i="${idx}"><div class="mod-ico">📝</div><div class="grow"><b>${esc(n.chapter)}</b><div class="small mut">${esc(n.subject)}</div></div><span class="arr">↗</span></button>`;
       });
     }
-    h += `</div>`;
   }
 
   // 3. TOPIC-RELATED PRELIMS PYQs
-  if (totalMcq) {
-    h += `<h2><span class="step-badge">3</span> Topic-Related Prelims PYQs</h2>
-    <button class="card task" data-act="mcq">
-      <div class="ico">✅</div>
+  if ((S.filter === "all" || S.filter === "pyqs") && totalMcq) {
+    h += `<h2>Topic Prelims PYQs</h2>
+    <button class="mod-row" data-act="mcq">
+      <div class="mod-ico" style="background:var(--pink)">✅</div>
       <div class="grow">
         <b>${p.kind === "dpp" ? "Weekly Revision PYQ Drill" : "Prelims PYQ Drill"}</b>
         <div class="small mut">${doneMcq}/${totalMcq} answered · +2 / −0.67</div>
-        <div class="bar"><i style="width:${totalMcq ? doneMcq / totalMcq * 100 : 0}%"></i></div>
+        <div class="bar"><i style="width:${mcqPct}%"></i></div>
       </div>
-      <span class="mut">›</span>
+      <span class="arr">↗</span>
     </button>`;
   }
 
-  // 4. 1 DAILY MAINS WRITING QUESTION
-  if (p.mains && p.mains.length) {
-    h += `<h2><span class="step-badge">4</span> Daily Mains Writing Question</h2>
-    <button class="card task" data-act="mains">
-      <div class="ico">✍️</div>
+  // 4. DAILY MAINS WRITING QUESTION
+  if ((S.filter === "all" || S.filter === "mains") && p.mains && p.mains.length) {
+    h += `<h2>Daily Mains Writing</h2>
+    <button class="mod-row" data-act="mains">
+      <div class="mod-ico" style="background:var(--lav)">✍️</div>
       <div class="grow">
-        <b>${p.mains.length === 1 ? "1 Mains Answer Writing Prompt" : p.mains.length + " Mains Questions"}</b>
-        <div class="small mut">GS-${p.mains.map(m => m.gs_paper || "?").join(", ")} · Directive breakdown, Skeleton & Rubric Grading</div>
+        <b>${p.mains.length === 1 ? "1 Mains Answer Prompt" : p.mains.length + " Mains Questions"}</b>
+        <div class="small mut">GS-${p.mains.map(m => m.gs_paper || "?").join(", ")} · Directive, Skeleton & Rubric</div>
       </div>
-      <span class="mut">›</span>
+      <span class="arr">↗</span>
     </button>`;
   }
 
-  // WEEKLY 6 DPP PACK
   if (p.dpp && p.dpp.length) {
-    h += `<h2><span class="step-badge">★</span> Weekly 6-DPP Pack</h2>
-    <button class="card task" data-act="dpp">
-      <div class="ico">🗒️</div>
-      <div class="grow"><b>6 Daily Practice Papers (DPPs)</b><div class="small mut">Covers the past 6 study days · Attempt & submit for grading</div></div>
-      <span class="mut">›</span>
+    h += `<h2>Weekly 6-DPP Pack</h2>
+    <button class="mod-row" data-act="dpp">
+      <div class="mod-ico" style="background:var(--cream)">🗒️</div>
+      <div class="grow"><b>6 Daily Practice Papers</b><div class="small mut">Covers the past 6 study days</div></div>
+      <span class="arr">↗</span>
     </button>`;
   }
 
-  // QUARTERLY GRAND EXAM (EVERY 15 DAYS)
   if (p.exam) {
-    h += `<h2><span class="step-badge">🏁</span> Quarterly Grand Exam</h2>
-    <button class="card task" data-act="exam">
-      <div class="ico">🏁</div>
-      <div class="grow"><b>Grand Exam #${p.exam.id} (15-Day Milestone)</b><div class="small mut">${p.exam.n_mcq} MCQs · ${p.exam.n_mains} analytical questions · Mastery Matrix</div></div>
-      <span class="mut">›</span>
+    h += `<h2>Quarterly Grand Exam</h2>
+    <button class="mod-row" data-act="exam">
+      <div class="mod-ico" style="background:var(--cream)">🏁</div>
+      <div class="grow"><b>Grand Exam #${p.exam.id}</b><div class="small mut">${p.exam.n_mcq} MCQs · ${p.exam.n_mains} analytical questions</div></div>
+      <span class="arr">↗</span>
     </button>`;
   }
 
@@ -366,6 +495,12 @@ function renderToday() {
 
   A.innerHTML = h;
   A.onclick = async ev => {
+    const nv = ev.target.closest("[data-nav]");
+    if (nv) { setTab(nv.dataset.nav); return; }
+    const fp = ev.target.closest("[data-f]");
+    if (fp) { S.filter = fp.dataset.f; renderToday(); return; }
+    const fj = ev.target.closest("[data-fjump]");
+    if (fj) { S.filter = fj.dataset.fjump; renderToday(); return; }
     const rb = ev.target.closest("[data-read-sf]");
     if (rb) {
       const next = rb.dataset.is !== "1";
@@ -489,8 +624,7 @@ function runMcq(list, day, attempts) {
   function summary(box) {
     const ans = list.filter(q => all[q.id]), ok = ans.filter(q => all[q.id].correct).length, acc = ans.length ? Math.round(ok / ans.length * 100) : 0;
     const wrong = ans.filter(q => !all[q.id].correct && q.answer);
-    box.innerHTML = `<div class="center"><div class="ring" style="--p:${acc};width:120px;height:120px;margin:auto"><div style="width:98px;height:98px;font-size:28px;background:var(--bg2)">${acc}%</div></div>
-      <h2>${ok} / ${ans.length} correct</h2><p class="mut">${acc >= 75 ? "Strong session 🔥" : acc >= 50 ? "Decent — review the misses." : "Revisit today's notes for these topics."}</p></div>
+    box.innerHTML = `<div class="center"><h1>${ok} / ${ans.length} correct (${acc}%)</h1><p class="mut">${acc >= 75 ? "Strong session 🔥" : acc >= 50 ? "Decent — review the misses." : "Revisit today's notes for these topics."}</p></div>
       ${wrong.length ? `<h2>To revisit</h2>` + wrong.map(q => `<div class="card small"><b>${esc(q.topic)}</b><div class="mut">${esc(q.stem.slice(0, 120))}…</div></div>`).join("") : ""}
       <button class="btn ghost" id="more" style="margin-top:12px">Load 10 more PYQs</button><button class="btn" id="fin" style="margin-top:10px">Done</button>`;
     box.querySelector("#fin").onclick = () => closeSheet();
@@ -529,7 +663,7 @@ function openMains(list, day) {
         b.disabled = true; const old = b.textContent; b.textContent = "Working…";
         try {
           if (b.dataset.a === "sk") { const r = await api(`/mains/${q.id}/skeleton`); out.innerHTML = `<h3>Answer skeleton</h3>` + md(r.md); }
-          else { const txt = card.querySelector("textarea").value; if (txt.trim().length < 30) { toast("Write your answer first"); } else { const r = await api("/submit", {method: "POST", body: {kind: "mains", ref: q.id, text: txt, question: q.text, day, topic: q.family || ""}}); out.innerHTML = (r.score != null ? `<div class="chip" style="background:var(--acc);color:#fff;margin:10px 0">Score ${r.score}/10</div>` : "") + md(r.feedback); buzz(20); } }
+          else { const txt = card.querySelector("textarea").value; if (txt.trim().length < 30) { toast("Write your answer first"); } else { const r = await api("/submit", {method: "POST", body: {kind: "mains", ref: q.id, text: txt, question: q.text, day, topic: q.family || ""}}); out.innerHTML = (r.score != null ? `<div class="chip ok" style="margin:10px 0">Score ${r.score}/10</div>` : "") + md(r.feedback); buzz(20); } }
         } catch (er) { toast("Failed: " + er.message.slice(0, 60)); }
         b.disabled = false; b.textContent = old;
       };
@@ -538,7 +672,7 @@ function openMains(list, day) {
 
 /* ---------------- DPP & GRAND EXAM ---------------- */
 function openDppList(list, day) {
-  openSheet("Weekly 6-DPP Pack", list.map(s => `<button class="card task" data-id="${s.id}"><div class="ico">${s.sheet_no}</div><div class="grow"><b>DPP-${s.sheet_no}</b><div class="small mut">Study day ${s.study_day} · ${esc(s.title)}</div></div><span class="mut">›</span></button>`).join(""),
+  openSheet("Weekly 6-DPP Pack", list.map(s => `<button class="mod-row" data-id="${s.id}"><div class="mod-ico">${s.sheet_no}</div><div class="grow"><b>DPP-${s.sheet_no}</b><div class="small mut">Study day ${s.study_day} · ${esc(s.title)}</div></div><span class="arr">↗</span></button>`).join(""),
     box => box.onclick = e => { const b = e.target.closest("[data-id]"); if (b) openDpp(+b.dataset.id, day); });
 }
 async function openDpp(id, day) {
@@ -549,7 +683,7 @@ async function openDpp(id, day) {
       const b = e.target.closest("[data-a]"); if (!b) return; const out = box.querySelector(".out"); b.disabled = true; const old = b.textContent; b.textContent = "Working…";
       try {
         if (b.dataset.a === "key") { const k = await api(`/dpp/${id}?key=1`); out.innerHTML = md(k.key_md); }
-        else { const t = box.querySelector("textarea").value; if (t.trim().length < 10) toast("Add your answers first"); else { const g = await api("/submit", {method: "POST", body: {kind: "dpp", ref: String(id), text: t, day}}); out.innerHTML = (g.score != null ? `<div class="chip" style="background:var(--acc);color:#fff;margin:10px 0">Score ${g.score}/10</div>` : "") + md(g.feedback); } }
+        else { const t = box.querySelector("textarea").value; if (t.trim().length < 10) toast("Add your answers first"); else { const g = await api("/submit", {method: "POST", body: {kind: "dpp", ref: String(id), text: t, day}}); out.innerHTML = (g.score != null ? `<div class="chip ok" style="margin:10px 0">Score ${g.score}/10</div>` : "") + md(g.feedback); } }
       } catch (er) { toast("Failed: " + er.message.slice(0, 60)); }
       b.disabled = false; b.textContent = old;
     });
@@ -635,23 +769,85 @@ async function sendChat(text) {
   drawChatLog();
 }
 
-/* ---------------- 75-DAY PLAN ---------------- */
+/* ---------------- 75-DAY TIMETABLE (Calendar + Modules) ---------------- */
 async function loadPlan() {
   $("#app").innerHTML = `<div class="center"><div class="spin"></div></div>`;
   const d = await api("/plan"); S.plan = d; if (S.tab !== "plan") return;
-  let h = `<h1>75-Day Foundation Plan</h1><p class="mut small">5 Quarters (15 days each) · Weekly 6-DPP packs · Quarterly Grand Exams on Days 15, 30, 45, 60, 75.</p>`, blk = 0;
-  for (const r of d.rows) {
-    if (r.block !== blk) { blk = r.block; h += `<h2>Quarter ${blk} <span class="mut small">· Days ${(blk - 1) * 15 + 1}–${blk * 15}</span></h2>`; }
+  if (!S.qtr) S.qtr = Math.min(5, Math.ceil((d.current || 1) / 15));
+  if (!S.selDay) S.selDay = d.current || 1;
+  renderPlan();
+}
+
+function renderPlan() {
+  const d = S.plan, qRows = d.rows.filter(r => r.block === S.qtr);
+  const selRow = d.rows.find(r => r.day === S.selDay) || qRows[0];
+  let h = `<div class="topbar">
+    <button class="icon-btn" id="plBack" title="Back to Today">←</button>
+    <span class="streak-pill">75-Day Timetable</span>
+  </div>
+  <h1>Learning<br>Timetable</h1>`;
+
+  // Calendar card (matching right phone in reference)
+  h += `<div class="cal-card">
+    <div class="cal-head">
+      <div><b>Quarter ${S.qtr}</b> <span class="small mut">· Days ${(S.qtr - 1) * 15 + 1}–${S.qtr * 15}</span></div>
+      <div class="cal-nav">
+        <button id="qPrev" ${S.qtr <= 1 ? "disabled" : ""}>‹</button>
+        <button id="qNext" ${S.qtr >= 5 ? "disabled" : ""}>›</button>
+      </div>
+    </div>
+    <div class="cal-grid">
+      ${["D1","D2","D3","D4","D5","D6","D7"].map(x => `<div class="cal-dow">${x}</div>`).join("")}
+      ${qRows.map(r => {
+        const cls = [
+          "cal-day",
+          r.done ? "done" : "",
+          r.today ? "today" : "",
+          r.kind === "exam" ? "exam" : "",
+          r.kind === "dpp" ? "dpp" : "",
+          r.day === S.selDay ? "sel" : "",
+        ].filter(Boolean).join(" ");
+        return `<button class="${cls}" data-sel="${r.day}" title="Day ${r.day} (${r.kind})">${r.day}${(r.kind === "exam" || r.kind === "dpp") ? '<span class="cal-dot"></span>' : ""}</button>`;
+      }).join("")}
+    </div>
+    <div class="row wrap small mut" style="margin-top:14px;gap:12px">
+      <span><b style="color:var(--mint-d)">●</b> Done</span>
+      <span><b style="color:var(--ink)">●</b> Today</span>
+      <span><b style="color:var(--cream-b)">○</b> Exam</span>
+      <span><b style="color:var(--lav-b)">○</b> 6-DPP</span>
+    </div>
+  </div>`;
+
+  // Selected day detail cards (matching Typography / Illustration rows below calendar)
+  if (selRow) {
+    const [ico, lbl] = KIND[selRow.kind] || ["📘", selRow.kind || ""];
+    h += `<div class="row between"><h2 style="margin:14px 0 6px">Day ${selRow.day} · ${esc(lbl)}</h2><button class="pill on" data-d="${selRow.day}">Open Day ↗</button></div>`;
+    if (selRow.titles.length) {
+      h += selRow.titles.map(t => `<button class="mod-row" data-d="${selRow.day}"><div class="mod-ico">${ico}</div><div class="grow"><b>${esc(t)}</b><div class="small mut">Quarter ${selRow.block} · Day ${selRow.day}</div></div><span class="arr">↗</span></button>`).join("");
+    } else {
+      h += `<button class="mod-row" data-d="${selRow.day}"><div class="mod-ico">${ico}</div><div class="grow"><b>${esc(lbl)}</b><div class="small mut">${esc(selRow.note)}</div></div><span class="arr">↗</span></button>`;
+    }
+  }
+
+  h += `<h2>All Days in Quarter ${S.qtr}</h2>`;
+  for (const r of qRows) {
     const [ico, lbl] = KIND[r.kind] || ["📘", r.kind || ""];
     h += `<button class="tl ${r.today ? "today" : ""} ${r.done ? "done" : ""} ${r.kind === "exam" ? "exam" : ""}" data-d="${r.day}">
       <div class="dn">${r.done ? "✓" : r.day}</div>
-      <div class="bx"><div class="row between"><b class="small">${ico} ${lbl}</b>${r.today ? '<span class="chip" style="background:var(--acc);color:#fff">today</span>' : ""}</div>
+      <div class="bx"><div class="row between"><b class="small">${ico} ${lbl}</b>${r.today ? '<span class="chip ok">today</span>' : ""}</div>
       <div class="small mut">${r.titles.length ? r.titles.map(esc).join(" · ") : esc(r.note)}</div></div></button>`;
   }
+
   $("#app").innerHTML = h;
-  $("#app").onclick = e => { const b = e.target.closest("[data-d]"); if (b) openDay(+b.dataset.d); };
-  const t = $("#app").querySelector(".today"); if (t) t.scrollIntoView({block: "center"});
+  $("#plBack").onclick = () => setTab("today");
+  $("#qPrev").onclick = () => { if (S.qtr > 1) { S.qtr--; S.selDay = (S.qtr - 1) * 15 + 1; renderPlan(); } };
+  $("#qNext").onclick = () => { if (S.qtr < 5) { S.qtr++; S.selDay = (S.qtr - 1) * 15 + 1; renderPlan(); } };
+  $("#app").onclick = e => {
+    const s = e.target.closest("[data-sel]"); if (s) { S.selDay = +s.dataset.sel; renderPlan(); return; }
+    const b = e.target.closest("[data-d]"); if (b) openDay(+b.dataset.d);
+  };
 }
+
 async function openDay(n) {
   const d = await api("/day/" + n);
   if (d.status === "future") return openSheet(`Day ${n} Preview`, `<div class="card"><b>${(KIND[d.plan.kind] || ["", d.plan.kind])[1]}</b><p class="mut small">${(d.plan.items || []).map(i => esc(i.subject + " (Class " + i.class_level + "): " + i.chapter)).join("<br>") || esc(d.plan.note || "")}</p></div>`);
@@ -659,11 +855,11 @@ async function openDay(n) {
   if (d.status === "error") return toast("Generation failed for that day");
   const p = d.packet;
   openSheet(`Day ${n}`, `<div class="card">${md(p.summary || p.plan?.note || "")}</div>` +
-    (p.notes.length ? `<button class="card task" data-a="n"><div class="ico">📝</div><div class="grow"><b>Revision Notes (${p.notes.length})</b></div></button>` : "") +
-    (p.mcqs.length ? `<button class="card task" data-a="m"><div class="ico">✅</div><div class="grow"><b>Topic PYQs</b><div class="small mut">${p.mcqs.length} questions</div></div></button>` : "") +
-    (p.mains.length ? `<button class="card task" data-a="x"><div class="ico">✍️</div><div class="grow"><b>Mains Writing</b></div></button>` : "") +
-    (p.dpp.length ? `<button class="card task" data-a="d"><div class="ico">🗒️</div><div class="grow"><b>6 DPP Sheets</b></div></button>` : "") +
-    (p.exam ? `<button class="card task" data-a="e"><div class="ico">🏁</div><div class="grow"><b>Grand Exam</b></div></button>` : ""),
+    (p.notes.length ? `<button class="mod-row" data-a="n"><div class="mod-ico">📝</div><div class="grow"><b>Revision Notes (${p.notes.length})</b></div><span class="arr">↗</span></button>` : "") +
+    (p.mcqs.length ? `<button class="mod-row" data-a="m"><div class="mod-ico">✅</div><div class="grow"><b>Topic PYQs</b><div class="small mut">${p.mcqs.length} questions</div></div><span class="arr">↗</span></button>` : "") +
+    (p.mains.length ? `<button class="mod-row" data-a="x"><div class="mod-ico">✍️</div><div class="grow"><b>Mains Writing</b></div><span class="arr">↗</span></button>` : "") +
+    (p.dpp.length ? `<button class="mod-row" data-a="d"><div class="mod-ico">🗒️</div><div class="grow"><b>6 DPP Sheets</b></div><span class="arr">↗</span></button>` : "") +
+    (p.exam ? `<button class="mod-row" data-a="e"><div class="mod-ico">🏁</div><div class="grow"><b>Grand Exam</b></div><span class="arr">↗</span></button>` : ""),
     box => box.onclick = e => { const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
       if (a === "n") openNoteEditor(p.notes[0], d.custom_notes || {});
       if (a === "m") runMcq(p.mcqs, n, d.attempts || {}); if (a === "x") openMains(p.mains, n); if (a === "d") openDppList(p.dpp, n); if (a === "e") openExam(p.exam.id); });
@@ -671,7 +867,7 @@ async function openDay(n) {
 
 /* ---------------- REVISION NOTES & CORPUS SEARCH ---------------- */
 async function loadNotes() {
-  $("#app").innerHTML = `<h1>Revision Notes & Search</h1>
+  $("#app").innerHTML = `<h1>Notes & Search</h1>
   <div class="card"><b>Search NCERTs & PYQs</b>
     <div class="row wrap" style="margin-top:10px">
       <input class="field grow" id="sq" placeholder="Search concepts, articles, committees, PYQs…">
@@ -699,9 +895,9 @@ async function loadNotes() {
 
   const nr = await api("/notes");
   if (S.tab !== "notes") return;
-  $("#nlist").innerHTML = nr.notes.length ? nr.notes.map((n, i) => `<button class="card task" data-ni="${i}">
-    <div class="ico">📝</div><div class="grow"><b>${esc(n.chapter)}</b>
-    <div class="small mut">Day ${n.day} · ${esc(n.subject)} (Class ${n.class_level})${n.has_custom ? " · Edited" : ""}</div></div><span class="mut">›</span>
+  $("#nlist").innerHTML = nr.notes.length ? nr.notes.map((n, i) => `<button class="mod-row" data-ni="${i}">
+    <div class="mod-ico">📝</div><div class="grow"><b>${esc(n.chapter)}</b>
+    <div class="small mut">Day ${n.day} · ${esc(n.subject)} (Class ${n.class_level})${n.has_custom ? " · Edited" : ""}</div></div><span class="arr">↗</span>
   </button>`).join("") : `<div class="card small mut">No revision notes generated yet. Open Today's plan to generate your first chapter notes!</div>`;
   $("#nlist").onclick = e => { const b = e.target.closest("[data-ni]"); if (b) openNoteEditor(nr.notes[+b.dataset.ni]); };
 }
@@ -711,11 +907,11 @@ async function loadStats() {
   $("#app").innerHTML = `<div class="center"><div class="spin"></div></div>`;
   const s = await api("/stats"); if (S.tab !== "stats") return;
   const acc = s.attempts ? Math.round(s.correct / s.attempts * 100) : 0, mx = Math.max(1, ...s.by_day.map(x => x.n));
-  let h = `<h1>Progress & Analytics</h1><div class="grid2">
-    <div class="card"><div class="small mut">Streak</div><div class="big">🔥 ${s.streak}</div></div>
-    <div class="card"><div class="small mut">Days completed</div><div class="big">${s.days_done}<span class="mut small">/${s.total_days}</span></div></div>
-    <div class="card"><div class="small mut">PYQ accuracy</div><div class="big">${acc}%</div><div class="small mut">${s.correct}/${s.attempts}</div></div>
-    <div class="card"><div class="small mut">Chapters read</div><div class="big">${s.read_chapters || 0}<span class="mut small">/${s.chapters.total}</span></div></div></div>
+  let h = `<h1>Progress & Analytics</h1><div class="bento">
+    <div class="tile t-mint"><div class="tile-top"><span class="tile-tag">Streak</span></div><div><div class="big">🔥 ${s.streak}</div><div class="tile-sub">consecutive days</div></div></div>
+    <div class="tile t-cream"><div class="tile-top"><span class="tile-tag">Sprint</span></div><div><div class="big">${s.days_done}<span class="mut small">/${s.total_days}</span></div><div class="tile-sub">days completed</div></div></div>
+    <div class="tile t-pink"><div class="tile-top"><span class="tile-tag">Accuracy</span></div><div><div class="big">${acc}%</div><div class="tile-sub">${s.correct}/${s.attempts} PYQs</div></div></div>
+    <div class="tile t-lav"><div class="tile-top"><span class="tile-tag">NCERTs</span></div><div><div class="big">${s.read_chapters || 0}<span class="mut small">/${s.chapters.total}</span></div><div class="tile-sub">chapters read</div></div></div></div>
     <div class="card"><b>Last 7 active days</b><div class="bars" style="margin-top:12px">${s.by_day.map(x => `<div style="height:${Math.max(6, x.n / mx * 100)}%" title="${x.n}"></div>`).join("") || '<span class="mut small">No attempts yet</span>'}</div>
     <div class="row between small mut" style="margin-top:6px">${s.by_day.map(x => `<span>${x.d.slice(5)}</span>`).join("")}</div></div>
     <div class="card"><b>Corpus & PYQ Coverage</b>
@@ -724,7 +920,7 @@ async function loadStats() {
       <div class="small mut" style="margin-top:10px">Mains PYQs: ${s.pyq.mains_seen}/${s.pyq.mains_total}</div><div class="bar"><i style="width:${s.pyq.mains_seen / Math.max(1, s.pyq.mains_total) * 100}%"></i></div>
     </div>`;
   if (s.topics.length) h += `<h2>Topic mastery <span class="mut small">(weakest first)</span></h2>` + s.topics.map(t => { const a = Math.round(t.c / t.n * 100); return `<div class="card"><div class="row between"><b class="small">${esc(t.topic)}</b><span class="small" style="color:var(--${a >= 75 ? "ok" : a >= 50 ? "warn" : "bad"})">${a}%</span></div><div class="small mut">${esc(t.subject)} · ${t.n} attempts</div><div class="bar"><i style="width:${a}%;background:var(--${a >= 75 ? "ok" : a >= 50 ? "warn" : "bad"})"></i></div></div>`; }).join("");
-  if (s.exams.length) h += `<h2>Quarterly Grand Exams</h2>` + s.exams.map(x => `<button class="card task" data-ex="${x.id}"><div class="ico">🏁</div><div class="grow"><b>Grand Exam #${x.id} · Day ${x.day}</b><div class="small mut">${x.score != null ? x.score.toFixed(1) + " / " + x.max_score : "not taken"}</div></div></button>`).join("");
+  if (s.exams.length) h += `<h2>Quarterly Grand Exams</h2>` + s.exams.map(x => `<button class="mod-row" data-ex="${x.id}"><div class="mod-ico">🏁</div><div class="grow"><b>Grand Exam #${x.id} · Day ${x.day}</b><div class="small mut">${x.score != null ? x.score.toFixed(1) + " / " + x.max_score : "not taken"}</div></div><span class="arr">↗</span></button>`).join("");
   $("#app").innerHTML = h;
   $("#app").onclick = e => { const b = e.target.closest("[data-ex]"); if (b) openExam(+b.dataset.ex); };
 }
@@ -736,10 +932,10 @@ async function loadSettings() {
   $("#app").innerHTML = `<h1>Settings & AI Agent</h1>
   <div class="card">
     <div class="row between"><b>AI LLM Provider</b><span class="chip ${st.available ? "ok" : "warn"}">${st.available ? "Connected" : "RAG-Only Mode"}</span></div>
-    <p class="small mut">Connect Gemini, Mistral, OpenAI, Anthropic, or local Ollama to enable full AI note synthesis, conversational RAG tutoring, and Mains answer grading.</p>
+    <p class="small mut">Connect Gemini, Groq, Mistral, OpenAI, Anthropic, or local Ollama to enable AI note synthesis, conversational RAG tutoring, and Mains answer grading.</p>
     <div class="small mut" style="margin-top:10px">Provider</div>
     <select class="field" id="prov" style="margin-top:4px">
-      ${["groq","mistral","gemini","openai","anthropic","ollama"].map(p => `<option value="${p}" ${st.provider === p ? "selected" : ""}>${p === "groq" ? "GROQ (Primary · Fast)" : p === "mistral" ? "MISTRAL (Fallback)" : p === "ollama" ? "OLLAMA (Local)" : p.toUpperCase()}</option>`).join("")}
+      ${["gemini","groq","mistral","openai","anthropic","ollama"].map(p => `<option value="${p}" ${st.provider === p ? "selected" : ""}>${p.toUpperCase()}</option>`).join("")}
     </select>
     <div id="ollamaBox" style="margin-top:10px;display:${st.provider === "ollama" ? "block" : "none"}">
       <div class="small mut">Local Ollama Models ${st.ollama_models && st.ollama_models.length ? "(click to select)" : "(not detected — install Ollama & run: <code>ollama pull qwen2.5:7b</code>)"}</div>
@@ -796,16 +992,15 @@ async function loadSettings() {
 const TABS = [
   ["today", "Today", '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>'],
   ["chat", "AI Tutor", '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'],
-  ["plan", "75-Day Plan", '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'],
-  ["notes", "Notes & Search", '<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'],
+  ["plan", "Timetable", '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'],
+  ["notes", "Notes", '<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'],
   ["stats", "Progress", '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'],
   ["settings", "Settings", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'],
 ];
 function drawNav() {
   $("#nav").style.display = "";
   $("#sidebar").style.display = "";
-  $("#nav").innerHTML = TABS.slice(0, 5).map(([k, l, ic]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic}${l.split(" ")[0]}</button>`).join("") +
-    `<button data-t="settings" class="${S.tab === "settings" ? "on" : ""}">${TABS[5][2]}More</button>`;
+  $("#nav").innerHTML = TABS.slice(0, 5).map(([k, l, ic]) => `<button data-t="${k}" class="${S.tab === k ? "on" : ""}">${ic}${l}</button>`).join("");
   $("#sidebar").innerHTML = `<div class="brand"><div class="brand-ico">75</div><div><b>UPSC CSE Prep</b><div class="small mut">RAG AI Agent</div></div></div>` +
     TABS.map(([k, l, ic]) => `<button class="side-btn ${S.tab === k ? "on" : ""}" data-t="${k}">${ic}<span>${l}</span></button>`).join("");
 }
