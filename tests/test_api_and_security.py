@@ -265,8 +265,9 @@ class TestServerValidationAndAuth(unittest.TestCase):
         ])
         self.tc.post("/api/plan/rebuild", headers=self.hdr)
         plan = self.tc.get("/api/plan", headers=self.hdr).json()
-        total_titles = sum(len(r["titles"]) for r in plan["rows"])
-        self.assertEqual(total_titles, 5)
+        all_titles = [t for r in plan["rows"] for t in r["titles"]]
+        self.assertEqual(len(all_titles), 5)
+        self.assertIn("Class 11 - Polity - Chapter 01", all_titles)
 
     def test_ncert_library_and_ondemand_notes(self):
         self.db.add_many([

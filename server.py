@@ -223,6 +223,14 @@ def get_day(n: int, retry: int = 0):
     return day_payload(n, cur, bool(retry))
 
 
+def _plan_title(it: dict) -> str:
+    cl = it.get("class_level")
+    subj = it.get("subject") or ""
+    ch = re.sub(r"\bChapter\s+(\d)\b", lambda m: f"Chapter {int(m.group(1)):02d}", it.get("chapter") or "")
+    prefix = f"Class {cl} - " if cl else ""
+    return f"{prefix}{subj} - {ch}" if subj else f"{prefix}{ch}"
+
+
 @api.get("/plan")
 def plan():
     e = eng()
@@ -234,7 +242,7 @@ def plan():
     rows = []
     for d in range(1, config.SPRINT_DAYS + 1):
         p = s.get_plan_day(d) or {}
-        titles = [i["chapter"] for i in p.get("items", [])]
+        titles = [_plan_title(i) for i in p.get("items", [])]
         rows.append(dict(day=d, kind=p.get("kind"), block=p.get("block"), titles=titles,
                          note=p.get("note", ""), done=d in done, ready=d in have, today=d == cur))
     return dict(current=cur, rows=rows, block_days=config.BLOCK_DAYS, exam_days=list(config.EXAM_DAYS))
