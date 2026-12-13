@@ -526,7 +526,7 @@ def chapter_spans(doc, pages, path: Path) -> tuple[list[tuple[str, int, int]], s
 
 # =========================================================================== PYQ splitting
 _Q_START = re.compile(r"(?m)^[ \t]*(Q(?:uestion)?\.?[ \t]*)?(\d{1,3})[ \t]*(?:[\.\):]|(?=[ \t]*\())[ \t]*(?=\S)")
-_HAS_OPTS = re.compile(r"\(?[a-d][\)\.][ \t]", re.I)
+_HAS_OPTS = re.compile(r"(?:^|\s)\(?[cd][\)\.][ \t]")
 _YEAR = re.compile(r"\b(19[89]\d|20[0-3]\d)\b")
 
 

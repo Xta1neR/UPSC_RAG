@@ -124,7 +124,8 @@ def audit() -> Report:
                 bad.append(("WARN", f"{ans:.0%} have an answer key"))
             if f.get("answer_conflicts", 0):
                 bad.append(("WARN", f"{f['answer_conflicts']} answers disagree between inline text and key table"))
-        if f.get("longest", 0) > 3500:
+        max_len = 5000 if f.get("gs_paper") == 4 else 3500
+        if f.get("longest", 0) > max_len:
             bad.append(("WARN", f"longest item is {f['longest']} chars - some questions may be merged"))
         if f.get("dup_qno", 0) > max(5, n * 0.1) and f.get("runs", 1) < 2:
             bad.append(("WARN", f"{f['dup_qno']} repeated question numbers"))

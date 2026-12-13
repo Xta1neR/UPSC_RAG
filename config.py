@@ -46,8 +46,19 @@ EMBED_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 EMBED_DEVICE = os.getenv("UPSC_EMBED_DEVICE", "")  # "", "cpu", "cuda"
 # Cloud: query embeddings via fastembed (ONNX, no PyTorch) and dense search via numpy (no Chroma needed).
 EMBED_BACKEND = os.getenv("UPSC_EMBED_BACKEND", "fastembed")   # | fastembed
-VECTOR_BACKEND = os.getenv("UPSC_VECTORS", "chroma")                       # | numpy
 VECTORS_FILE = DATA_DIR / "vectors.npz"
+
+
+def _default_vector_backend() -> str:
+    if os.getenv("UPSC_VECTORS"):
+        return os.getenv("UPSC_VECTORS", "chroma").lower()
+    if os.getenv("UPSC_CLOUD") == "1":
+        return "numpy"
+    import importlib.util
+    return "chroma" if importlib.util.find_spec("chromadb") is not None else "numpy"
+
+
+VECTOR_BACKEND = _default_vector_backend()                                 # chroma | numpy
 EMBED_CACHE = Path(os.getenv("UPSC_EMBED_CACHE", str(DATA_DIR / "models")))
 USE_RERANKER = os.getenv("UPSC_RERANK", "0") == "1"
 RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
@@ -70,7 +81,7 @@ _DEFAULT_MODEL = {
     "groq": "qwen/qwen3.8-27b",
     "mistral": "mistral-small-latest",
     "ollama": "qwen2.5:7b",
-    "gemini": "gemini-3.5-flash-lite",
+    "gemini": "gemini-flash-lite-latest",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-sonnet-4-6",
 }

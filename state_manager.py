@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS chapter_reads(
     source_file TEXT, chapter TEXT, day INTEGER, read_at TEXT, PRIMARY KEY(source_file, chapter));
 CREATE TABLE IF NOT EXISTS custom_notes(
     source_file TEXT, chapter TEXT, md TEXT, updated_at TEXT, PRIMARY KEY(source_file, chapter));
+CREATE TABLE IF NOT EXISTS bookmarks(
+    qid TEXT PRIMARY KEY, created_at TEXT);
 """
 
 
@@ -355,3 +357,13 @@ class StateManager:
     def delete_all_packets(self):
         self._x("DELETE FROM daily_packets")
         self._x("DELETE FROM plan_days")
+
+    # ------------------------------------------------------------------ bookmarks
+    def set_bookmark(self, qid: str, bookmarked: bool = True):
+        if bookmarked:
+            self._x("INSERT OR REPLACE INTO bookmarks VALUES(?,?)", (qid, _now()))
+        else:
+            self._x("DELETE FROM bookmarks WHERE qid=?", (qid,))
+
+    def bookmarked_qids(self) -> list[str]:
+        return [r["qid"] for r in self._q("SELECT qid FROM bookmarks ORDER BY created_at DESC")]

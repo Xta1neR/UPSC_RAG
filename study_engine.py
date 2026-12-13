@@ -47,9 +47,13 @@ class LLM:
 
     def _key_for(self, provider: str) -> str:
         s = self.state
-        cfg_prov = ((s.get_meta("llm_provider") if s else None) or config.LLM_PROVIDER).lower().strip()
-        if provider == cfg_prov and s and s.get_meta("llm_api_key"):
-            return s.get_meta("llm_api_key") or ""
+        if s:
+            scoped = s.get_meta(f"llm_api_key_{provider}")
+            if scoped:
+                return scoped
+            cfg_prov = (s.get_meta("llm_provider") or config.LLM_PROVIDER).lower().strip()
+            if provider == cfg_prov and s.get_meta("llm_api_key"):
+                return s.get_meta("llm_api_key") or ""
         return {
             "groq": config.GROQ_API_KEY,
             "mistral": config.MISTRAL_API_KEY,
@@ -98,6 +102,24 @@ class LLM:
         fb = config.FALLBACK_LLM_PROVIDER
         return bool(fb and fb != primary and self._provider_available(fb))
 
+    @staticmethod
+    def _raise_http(r, provider: str) -> None:
+        if r.ok:
+            return
+        detail = ""
+        try:
+            data = r.json()
+            err = data.get("error") if isinstance(data, dict) else None
+            if isinstance(err, dict):
+                detail = err.get("message") or str(err)
+            elif isinstance(err, str):
+                detail = err
+            elif isinstance(data, dict) and data.get("message"):
+                detail = str(data["message"])
+        except Exception:
+            detail = (r.text or "").strip()[:200]
+        raise RuntimeError(f"{provider} HTTP {r.status_code}: {detail or r.reason}")
+
     def _call_provider(self, provider: str, model: str, api_key: str, ollama_url: str,
                        user: str, system: str, max_tokens: int, temperature: float,
                        history: list[dict] | None = None) -> str:
@@ -117,7 +139,7 @@ class LLM:
             if r.status_code == 429:
                 ra = float(r.headers.get("retry-after") or 0)
                 raise _RateLimitError("groq rate limited (429)", ra)
-            r.raise_for_status()
+            self._raise_http(r, "groq")
             return r.json()["choices"][0]["message"]["content"]
         if provider == "mistral":
             r = requests.post("https://api.mistral.ai/v1/chat/completions",
@@ -128,7 +150,7 @@ class LLM:
             if r.status_code == 429:
                 ra = float(r.headers.get("retry-after") or 0)
                 raise _RateLimitError("mistral rate limited (429)", ra)
-            r.raise_for_status()
+            self._raise_http(r, "mistral")
             return r.json()["choices"][0]["message"]["content"]
         if provider == "openai":
             r = requests.post("https://api.openai.com/v1/chat/completions",
@@ -136,7 +158,7 @@ class LLM:
                               json={"model": model, "max_tokens": max_tokens, "temperature": temperature,
                                     "messages": msgs},
                               timeout=180)
-            r.raise_for_status()
+            self._raise_http(r, "openai")
             return r.json()["choices"][0]["message"]["content"]
         if provider == "gemini":
             contents = []
@@ -156,7 +178,7 @@ class LLM:
             if r.status_code == 429:
                 ra = float(r.headers.get("retry-after") or 0)
                 raise _RateLimitError("gemini rate limited (429)", ra)
-            r.raise_for_status()
+            self._raise_http(r, "gemini")
             cand = r.json()["candidates"][0]["content"]["parts"]
             return "".join(p.get("text", "") for p in cand)
         if provider == "ollama":
@@ -166,7 +188,7 @@ class LLM:
                                                 "num_predict": max_tokens},
                                     "messages": msgs},
                               timeout=900)
-            r.raise_for_status()
+            self._raise_http(r, "ollama")
             return r.json()["message"]["content"]
         import anthropic
         client = anthropic.Anthropic(api_key=api_key)

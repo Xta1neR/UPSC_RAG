@@ -198,7 +198,7 @@ textarea{min-height:160px;resize:vertical}
 "use strict";
 const $ = s => document.querySelector(s);
 let TOKEN = localStorage.getItem("token") || "";
-const S = {tab: "today", today: null, plan: null, stats: null, chat: [], chatScope: "today", filter: "all", qtr: 0, selDay: 0};
+const S = {tab: "today", today: null, plan: null, stats: null, chat: [], chatScope: "today", filter: "all", qtr: 0, selDay: 0, bookmarks: new Set()};
 
 const BOOKS_SVG = `<svg width="168" height="140" viewBox="0 0 180 150" fill="none" xmlns="http://www.w3.org/2000/svg">
   <ellipse cx="90" cy="136" rx="68" ry="10" fill="#D5ECE7"/>
@@ -418,7 +418,7 @@ function renderToday() {
 
   // 2. CHAPTERS TO READ & REVISION NOTES
   if ((S.filter === "all" || S.filter === "chapters") && (items.length || (p.notes && p.notes.length))) {
-    h += `<div class="row between" id="sec-chapters"><h2 style="margin:18px 0 8px">Today's Chapters</h2><span class="small mut">${readCount}/${items.length} read</span></div>`;
+    h += `<div class="row between" id="sec-chapters"><h2 style="margin:18px 0 8px">Today's Chapters</h2><div class="row" style="gap:8px"><span class="small mut">${readCount}/${items.length} read</span><button class="pill" data-nav="library" style="padding:5px 12px;font-size:12px">All NCERTs ↗</button></div></div>`;
     if (items.length) {
       items.forEach((it, idx) => {
         const key = `${it.source_file}||${it.chapter}`;
@@ -446,7 +446,7 @@ function renderToday() {
 
   // 3. TOPIC-RELATED PRELIMS PYQs
   if ((S.filter === "all" || S.filter === "pyqs") && totalMcq) {
-    h += `<h2>Topic Prelims PYQs</h2>
+    h += `<div class="row between"><h2 style="margin:18px 0 8px">Topic Prelims PYQs</h2><button class="pill" data-nav="pyqs" style="padding:5px 12px;font-size:12px">All 4,100+ PYQs ↗</button></div>
     <button class="mod-row" data-act="mcq">
       <div class="mod-ico" style="background:var(--pink)">✅</div>
       <div class="grow">
@@ -560,7 +560,7 @@ function openNoteEditor(note, customMap = {}) {
   const key = `${note.source_file || ""}||${note.chapter}`;
   let currentMd = customMap[key] !== undefined ? customMap[key] : note.md;
   openSheet(`Notes · ${note.chapter}`, `<div class="row wrap" style="margin-bottom:12px">
-    <button class="btn ghost sm" id="toggleEdit">✏️ Edit / Add Personal Notes</button>
+    <button class="btn ghost sm" id="toggleEdit">✏️ Edit Notes</button>
     <button class="btn ghost sm" id="dlMd">⬇️ Download .md</button>
   </div>
   <div id="viewBox">${md(currentMd)}</div>
@@ -568,10 +568,12 @@ function openNoteEditor(note, customMap = {}) {
     <textarea id="noteTa" style="min-height:360px">${esc(currentMd)}</textarea>
     <div class="row" style="margin-top:10px"><button class="btn ok sm" id="saveNote">Save Revision Notes</button></div>
   </div>`, box => {
-    box.querySelector("#toggleEdit").onclick = () => {
+    const tg = box.querySelector("#toggleEdit");
+    tg.onclick = () => {
       const ed = box.querySelector("#editBox"), vw = box.querySelector("#viewBox");
       const show = ed.style.display === "none";
       ed.style.display = show ? "block" : "none"; vw.style.display = show ? "none" : "block";
+      tg.textContent = show ? "👁️ Preview Notes" : "✏️ Edit Notes";
     };
     box.querySelector("#dlMd").onclick = () => {
       const blob = new Blob([currentMd], {type: "text/markdown"});
@@ -583,23 +585,43 @@ function openNoteEditor(note, customMap = {}) {
       await api("/notes/save", {method:"POST", body:{source_file: note.source_file || note.subject, chapter: note.chapter, md: val}});
       currentMd = val; box.querySelector("#viewBox").innerHTML = md(val);
       box.querySelector("#editBox").style.display = "none"; box.querySelector("#viewBox").style.display = "block";
+      tg.textContent = "✏️ Edit Notes";
       toast("Revision notes saved!");
     };
   });
 }
 
 /* ---------------- MCQ RUNNER ---------------- */
-function runMcq(list, day, attempts) {
+function runMcq(list, day, attempts, title = "Prelims PYQ Drill", allowMore = true) {
   list = list.slice();
   let i = Math.max(0, list.findIndex(q => !attempts[q.id])); if (i < 0) i = 0;
   const all = attempts;
-  openSheet("Prelims PYQ Drill", "", box => draw(box));
+  openSheet(title, "", box => draw(box));
   function draw(box) {
     if (i >= list.length) return summary(box);
-    const q = list[i], prev = all[q.id], keyed = !!q.answer;
-    box.innerHTML = `<div class="row between small mut"><span>Question ${i + 1} / ${list.length}</span><span>${esc(q.topic || "")}${q.year ? " · " + q.year : ""}</span></div>
+    const q = list[i], prev = all[q.id], keyed = !!q.answer, bm = S.bookmarks.has(q.id);
+    box.innerHTML = `<div class="row between small mut">
+        <span>Question ${i + 1} / ${list.length}</span>
+        <div class="row" style="gap:8px">
+          <span>${esc(q.topic || "")}${q.year ? " · " + q.year : ""}</span>
+          <button class="pill ${bm ? "on" : ""}" id="bmBtn" style="padding:3px 10px;font-size:12px" title="Bookmark question">${bm ? "⭐ Saved" : "☆ Save"}</button>
+        </div>
+      </div>
       <div class="bar" style="margin-bottom:16px"><i style="width:${i / list.length * 100}%"></i></div>
-      <div class="qstem">${fmtStem(q.stem)}</div><div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt" data-k="${k}"><b>${k.toUpperCase()}</b><span>${esc(v)}</span></button>`).join("")}</div><div id="fb"></div>`;
+      <div class="qstem">${fmtStem(q.stem)}</div><div id="opts">${Object.entries(q.options).map(([k, v]) => `<button class="opt" data-k="${k}"><b>${k.toUpperCase()}</b><span>${esc(v)}</span></button>`).join("")}</div>
+      <div id="fb"><div class="row wrap" style="margin-top:12px"><button class="btn ghost sm" id="pv" ${i === 0 ? "disabled" : ""}>← Prev</button></div></div>`;
+    const goPrev = () => { if (i > 0) { i--; draw(box); box.closest(".sheet").scrollTo(0, 0); } };
+    box.querySelector("#pv").onclick = goPrev;
+    box.querySelector("#bmBtn").onclick = async e => {
+      const next = !S.bookmarks.has(q.id);
+      try {
+        await api("/pyqs/bookmark", {method: "POST", body: {qid: q.id, bookmarked: next}});
+        if (next) S.bookmarks.add(q.id); else S.bookmarks.delete(q.id);
+        e.target.classList.toggle("on", next);
+        e.target.textContent = next ? "⭐ Saved" : "☆ Save";
+        toast(next ? "Bookmarked for revision" : "Bookmark removed");
+      } catch (er) { toast("Bookmark failed"); }
+    };
     const opts = box.querySelectorAll(".opt");
     const reveal = (k, ar) => {
       opts.forEach(o => { o.disabled = true; const ok = o.dataset.k === q.answer; if (keyed && ok) o.classList.add("right"); else if (o.dataset.k === k) o.classList.add(keyed ? "wrong" : "sel"); else o.classList.add("dim"); });
@@ -608,7 +630,12 @@ function runMcq(list, day, attempts) {
         ${q.source_explanation ? `<div class="small mut" style="margin-top:6px">${esc(q.source_explanation)}</div>` : ""}
         <div class="small mut" style="margin-top:6px"><span class="cite">${esc(q.source_file)} · p. ${q.page}</span></div>
         <div id="tagbox"></div><div id="ai" style="margin-top:8px"></div>
-        <div class="row wrap" style="margin-top:12px"><button class="btn ghost sm grow" id="exp">💡 Explain with AI / RAG</button><button class="btn sm grow" id="nx">${i + 1 >= list.length ? "Finish" : "Next"} →</button></div></div>`;
+        <div class="row wrap" style="margin-top:12px">
+          <button class="btn ghost sm" id="pv" ${i === 0 ? "disabled" : ""}>← Prev</button>
+          <button class="btn ghost sm grow" id="exp">💡 Explain with AI / RAG</button>
+          <button class="btn sm grow" id="nx">${i + 1 >= list.length ? "Finish" : "Next"} →</button>
+        </div></div>`;
+      fb.querySelector("#pv").onclick = goPrev;
       box.querySelector("#nx").onclick = () => { i++; draw(box); box.closest(".sheet").scrollTo(0, 0); };
       box.querySelector("#exp").onclick = async e => { e.target.disabled = true; e.target.textContent = "Retrieving…"; try { const r = await api("/explain", {method: "POST", body: {qid: q.id}}); box.querySelector("#ai").innerHTML = md(r.md); e.target.remove(); } catch (er) { toast("Explain failed"); e.target.disabled = false; e.target.textContent = "💡 Explain with AI / RAG"; } };
       if (keyed && !good && ar) box.querySelector("#tagbox").innerHTML = `<div class="small mut" style="margin-top:10px">Tag mistake:</div><div class="tags">${Object.entries(TAGS).map(([t, l]) => `<button data-t="${t}">${l}</button>`).join("")}</div>`,
@@ -626,9 +653,10 @@ function runMcq(list, day, attempts) {
     const wrong = ans.filter(q => !all[q.id].correct && q.answer);
     box.innerHTML = `<div class="center"><h1>${ok} / ${ans.length} correct (${acc}%)</h1><p class="mut">${acc >= 75 ? "Strong session 🔥" : acc >= 50 ? "Decent — review the misses." : "Revisit today's notes for these topics."}</p></div>
       ${wrong.length ? `<h2>To revisit</h2>` + wrong.map(q => `<div class="card small"><b>${esc(q.topic)}</b><div class="mut">${esc(q.stem.slice(0, 120))}…</div></div>`).join("") : ""}
-      <button class="btn ghost" id="more" style="margin-top:12px">Load 10 more PYQs</button><button class="btn" id="fin" style="margin-top:10px">Done</button>`;
+      ${allowMore ? `<button class="btn ghost" id="more" style="margin-top:12px">Load 10 more PYQs</button>` : ""}<button class="btn" id="fin" style="margin-top:10px">Done</button>`;
     box.querySelector("#fin").onclick = () => closeSheet();
-    box.querySelector("#more").onclick = async e => { e.target.textContent = "Loading…"; try { const r = await api("/more_mcqs", {method: "POST", body: {day, n: 10}}); if (!r.mcqs.length) { toast("No more unseen questions"); e.target.textContent = "Load 10 more PYQs"; return; } list.push(...r.mcqs); draw(box); } catch (er) { toast("Failed"); } };
+    const moreBtn = box.querySelector("#more");
+    if (moreBtn) moreBtn.onclick = async e => { e.target.textContent = "Loading…"; try { const r = await api("/more_mcqs", {method: "POST", body: {day, n: 10}}); if (!r.mcqs.length) { toast("No more unseen questions"); e.target.textContent = "Load 10 more PYQs"; return; } list.push(...r.mcqs); draw(box); } catch (er) { toast("Failed"); } };
   }
 }
 
@@ -853,16 +881,33 @@ async function openDay(n) {
   if (d.status === "future") return openSheet(`Day ${n} Preview`, `<div class="card"><b>${(KIND[d.plan.kind] || ["", d.plan.kind])[1]}</b><p class="mut small">${(d.plan.items || []).map(i => esc(i.subject + " (Class " + i.class_level + "): " + i.chapter)).join("<br>") || esc(d.plan.note || "")}</p></div>`);
   if (d.status === "generating") return toast("Generating that day — check back soon");
   if (d.status === "error") return toast("Generation failed for that day");
-  const p = d.packet;
-  openSheet(`Day ${n}`, `<div class="card">${md(p.summary || p.plan?.note || "")}</div>` +
-    (p.notes.length ? `<button class="mod-row" data-a="n"><div class="mod-ico">📝</div><div class="grow"><b>Revision Notes (${p.notes.length})</b></div><span class="arr">↗</span></button>` : "") +
+  const p = d.packet, items = (p.plan && p.plan.items) || [], readSet = new Set(d.read_chapters || []), customMap = d.custom_notes || {};
+  const chapHtml = items.length ? `<h2>Chapters (${items.length})</h2>` + items.map((it, idx) => {
+    const key = `${it.source_file}||${it.chapter}`, isRead = readSet.has(key);
+    const noteObj = (p.notes || []).find(nt => nt.chapter === it.chapter) || (p.notes || [])[idx];
+    return `<div class="chap-row">
+      <div class="chk ${isRead ? "on" : ""}">${isRead ? "✓" : ""}</div>
+      <div class="grow"><b>${esc(it.chapter)}</b><div class="small mut">${esc(it.subject)} · Class ${it.class_level} · pp. ${esc(it.pages)}</div>
+        <div class="row wrap" style="margin-top:8px;gap:6px">
+          <button class="pill" style="padding:5px 12px;font-size:12px" data-readchap-sf="${esc(it.source_file)}" data-readchap-ch="${esc(it.chapter)}" data-readchap-och="${esc(it.orig_chapter || it.chapter)}" data-readchap-ps="${it.page_start ?? ""}" data-readchap-pe="${it.page_end ?? ""}">📖 Read</button>
+          ${noteObj ? `<button class="pill on" style="padding:5px 12px;font-size:12px" data-note-i="${idx}">📝 Notes${customMap[key] ? " *" : ""}</button>` : ""}
+        </div>
+      </div>
+    </div>`;
+  }).join("") : (p.notes.length ? p.notes.map((nt, idx) => `<button class="mod-row" data-note-i="${idx}"><div class="mod-ico">📝</div><div class="grow"><b>${esc(nt.chapter)}</b><div class="small mut">${esc(nt.subject)}</div></div><span class="arr">↗</span></button>`).join("") : "");
+  openSheet(`Day ${n}`, `<div class="card">${md(p.summary || p.plan?.note || "")}</div>` + chapHtml +
     (p.mcqs.length ? `<button class="mod-row" data-a="m"><div class="mod-ico">✅</div><div class="grow"><b>Topic PYQs</b><div class="small mut">${p.mcqs.length} questions</div></div><span class="arr">↗</span></button>` : "") +
     (p.mains.length ? `<button class="mod-row" data-a="x"><div class="mod-ico">✍️</div><div class="grow"><b>Mains Writing</b></div><span class="arr">↗</span></button>` : "") +
     (p.dpp.length ? `<button class="mod-row" data-a="d"><div class="mod-ico">🗒️</div><div class="grow"><b>6 DPP Sheets</b></div><span class="arr">↗</span></button>` : "") +
     (p.exam ? `<button class="mod-row" data-a="e"><div class="mod-ico">🏁</div><div class="grow"><b>Grand Exam</b></div><span class="arr">↗</span></button>` : ""),
-    box => box.onclick = e => { const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
-      if (a === "n") openNoteEditor(p.notes[0], d.custom_notes || {});
-      if (a === "m") runMcq(p.mcqs, n, d.attempts || {}); if (a === "x") openMains(p.mains, n); if (a === "d") openDppList(p.dpp, n); if (a === "e") openExam(p.exam.id); });
+    box => box.onclick = e => {
+      const rc = e.target.closest("[data-readchap-sf]");
+      if (rc) { openChapterReader(rc.dataset.readchapSf, rc.dataset.readchapCh, n, rc.dataset.readchapOch, rc.dataset.readchapPs, rc.dataset.readchapPe); return; }
+      const nb = e.target.closest("[data-note-i]");
+      if (nb) { openNoteEditor((p.notes || [])[+nb.dataset.noteI], customMap); return; }
+      const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
+      if (a === "m") runMcq(p.mcqs, n, d.attempts || {}); if (a === "x") openMains(p.mains, n); if (a === "d") openDppList(p.dpp, n); if (a === "e") openExam(p.exam.id);
+    });
 }
 
 /* ---------------- REVISION NOTES & CORPUS SEARCH ---------------- */
@@ -880,6 +925,7 @@ async function loadNotes() {
     <div id="sres" style="margin-top:10px"></div>
   </div>
   <h2>Saved Revision Notes</h2>
+  <button class="mod-row" id="openLibFromNotes"><div class="mod-ico" style="background:var(--cream)">📚</div><div class="grow"><b>Browse All NCERT Chapters</b><div class="small mut">Read any NCERT chapter or generate revision notes on demand</div></div><span class="arr">↗</span></button>
   <div id="nlist"><div class="center"><div class="spin"></div></div></div>`;
 
   const doSearch = async () => {
@@ -895,6 +941,7 @@ async function loadNotes() {
 
   const nr = await api("/notes");
   if (S.tab !== "notes") return;
+  if ($("#openLibFromNotes")) $("#openLibFromNotes").onclick = () => setTab("library");
   $("#nlist").innerHTML = nr.notes.length ? nr.notes.map((n, i) => `<button class="mod-row" data-ni="${i}">
     <div class="mod-ico">📝</div><div class="grow"><b>${esc(n.chapter)}</b>
     <div class="small mut">Day ${n.day} · ${esc(n.subject)} (Class ${n.class_level})${n.has_custom ? " · Edited" : ""}</div></div><span class="arr">↗</span>
@@ -920,9 +967,166 @@ async function loadStats() {
       <div class="small mut" style="margin-top:10px">Mains PYQs: ${s.pyq.mains_seen}/${s.pyq.mains_total}</div><div class="bar"><i style="width:${s.pyq.mains_seen / Math.max(1, s.pyq.mains_total) * 100}%"></i></div>
     </div>`;
   if (s.topics.length) h += `<h2>Topic mastery <span class="mut small">(weakest first)</span></h2>` + s.topics.map(t => { const a = Math.round(t.c / t.n * 100); return `<div class="card"><div class="row between"><b class="small">${esc(t.topic)}</b><span class="small" style="color:var(--${a >= 75 ? "ok" : a >= 50 ? "warn" : "bad"})">${a}%</span></div><div class="small mut">${esc(t.subject)} · ${t.n} attempts</div><div class="bar"><i style="width:${a}%;background:var(--${a >= 75 ? "ok" : a >= 50 ? "warn" : "bad"})"></i></div></div>`; }).join("");
+  h += `<button class="mod-row" id="openPyqBank"><div class="mod-ico" style="background:var(--pink)">🎯</div><div class="grow"><b>PYQ Practice Bank & Mistake Review</b><div class="small mut">Drill all Prelims PYQs by Subject & Topic, or clear open mistakes</div></div><span class="arr">↗</span></button>`;
   if (s.exams.length) h += `<h2>Quarterly Grand Exams</h2>` + s.exams.map(x => `<button class="mod-row" data-ex="${x.id}"><div class="mod-ico">🏁</div><div class="grow"><b>Grand Exam #${x.id} · Day ${x.day}</b><div class="small mut">${x.score != null ? x.score.toFixed(1) + " / " + x.max_score : "not taken"}</div></div><span class="arr">↗</span></button>`).join("");
   $("#app").innerHTML = h;
+  $("#openPyqBank").onclick = () => setTab("pyqs");
   $("#app").onclick = e => { const b = e.target.closest("[data-ex]"); if (b) openExam(+b.dataset.ex); };
+}
+
+/* ---------------- PYQ PRACTICE BANK & MISTAKE REVIEW ---------------- */
+async function loadPyqs() {
+  $("#app").innerHTML = `<div class="center"><div class="spin"></div></div>`;
+  const f = await api("/pyqs/filters"); if (S.tab !== "pyqs") return;
+  S.bookmarks = new Set(f.bookmarked_ids || []);
+  const curDay = (S.today && S.today.day) ? S.today.day : 1;
+  let h = `<h1>PYQ Practice Bank</h1>
+  <p class="mut small">Drill all ${f.total} Prelims PYQs by Subject & Topic, or resolve open mistakes.</p>
+  <div class="bento">
+    <div class="tile t-mint"><div class="tile-top"><span class="tile-tag">Pool</span></div><div><div class="big">${f.unseen}<span class="mut small">/${f.total}</span></div><div class="tile-sub">unseen Prelims PYQs</div></div></div>
+    <div class="tile t-pink"><div class="tile-top"><span class="tile-tag">Mistakes</span></div><div><div class="big">${f.unresolved_mistakes}</div><div class="tile-sub">unresolved mistakes</div></div></div>
+  </div>`;
+  if (f.unresolved_mistakes > 0) {
+    h += `<button class="btn ok" id="drillMistakes" style="margin:6px 0 10px">🔁 Drill ${f.unresolved_mistakes} Unresolved Mistake(s)</button>`;
+  }
+  if (f.bookmarked > 0) {
+    h += `<button class="btn ghost" id="drillBookmarks" style="margin:0 0 12px">⭐ Drill ${f.bookmarked} Bookmarked PYQ(s)</button>`;
+  }
+  h += `<div class="card"><b>Custom Subject / Topic Drill</b>
+    <div class="small mut" style="margin-top:10px">Subject</div>
+    <select class="field" id="pqSubj" style="margin-top:4px">
+      <option value="">All Subjects (${f.total})</option>
+      ${f.subjects.map(s => `<option value="${esc(s.subject)}">${esc(s.subject)} (${s.count})</option>`).join("")}
+    </select>
+    <div class="small mut" style="margin-top:10px">Topic</div>
+    <select class="field" id="pqTop" style="margin-top:4px"><option value="">All Topics</option></select>
+    <div class="row wrap" style="margin-top:10px">
+      <div class="grow">
+        <div class="small mut">Mode</div>
+        <select class="field" id="pqMode" style="margin-top:4px">
+          <option value="unseen">Unseen First</option>
+          <option value="all">All Questions</option>
+          <option value="mistakes">Unresolved Mistakes Only</option>
+          <option value="bookmarks">Bookmarked Only</option>
+        </select>
+      </div>
+      <div>
+        <div class="small mut">Questions</div>
+        <select class="field" id="pqLim" style="margin-top:4px"><option value="15">15</option><option value="25">25</option><option value="50">50</option></select>
+      </div>
+    </div>
+    <button class="btn" id="pqStart" style="margin-top:14px">Start Practice Drill →</button>
+  </div>`;
+  if (f.mistakes_preview && f.mistakes_preview.length) {
+    h += `<h2>Recent Unresolved Mistakes</h2>` + f.mistakes_preview.slice(0, 10).map(m => `<div class="card small">
+      <div class="row between"><b>${esc(m.subject)} · ${esc(m.topic)}</b><span class="chip warn">${esc(TAGS[m.error_tag] || m.error_tag)}</span></div>
+      <div class="mut" style="margin-top:4px">Day ${m.day} · Re-attempting correctly resolves this automatically.</div>
+    </div>`).join("");
+  }
+  $("#app").innerHTML = h;
+
+  const fillTopics = () => {
+    const sv = $("#pqSubj").value;
+    const obj = f.subjects.find(s => s.subject === sv);
+    const tops = obj ? obj.topics : [];
+    $("#pqTop").innerHTML = `<option value="">All Topics</option>` + tops.map(t => `<option value="${esc(t.topic)}">${esc(t.topic)} (${t.count})</option>`).join("");
+  };
+  $("#pqSubj").onchange = fillTopics;
+
+  const launch = async (subj, top, mode, lim, title) => {
+    const r = await api(`/pyqs/bank?subject=${encodeURIComponent(subj)}&topic=${encodeURIComponent(top)}&mode=${encodeURIComponent(mode)}&limit=${lim}`);
+    if (!r.mcqs.length) return toast("No matching PYQs found for this filter.");
+    runMcq(r.mcqs, curDay, r.attempts || {}, title, false);
+  };
+  if ($("#drillMistakes")) $("#drillMistakes").onclick = () => launch("", "", "mistakes", 25, "Mistake Review Drill");
+  if ($("#drillBookmarks")) $("#drillBookmarks").onclick = () => launch("", "", "bookmarks", 25, "Bookmarked PYQs");
+  $("#pqStart").onclick = () => {
+    const subj = $("#pqSubj").value, top = $("#pqTop").value, mode = $("#pqMode").value, lim = +$("#pqLim").value;
+    launch(subj, top, mode, lim, `${subj || "All Subjects"} · ${mode === "mistakes" ? "Mistakes" : "PYQ Bank"}`);
+  };
+}
+
+/* ---------------- NCERT LIBRARY ---------------- */
+async function loadLibrary() {
+  $("#app").innerHTML = `<div class="center"><div class="spin"></div></div>`;
+  const data = await api("/chapters"); if (S.tab !== "library") return;
+  const curDay = (S.today && S.today.day) ? S.today.day : 1;
+  let selFam = "", selCls = 0, qText = "";
+
+  const render = () => {
+    const ql = qText.trim().toLowerCase();
+    const list = data.chapters.filter(c =>
+      (!selFam || c.subject_family === selFam) &&
+      (!selCls || c.class_level === selCls) &&
+      (!ql || c.chapter.toLowerCase().includes(ql) || c.subject.toLowerCase().includes(ql) || c.source_file.toLowerCase().includes(ql))
+    );
+    $("#libCount").textContent = `${list.length} of ${data.total} chapters · ${data.read_count} read`;
+    $("#libList").innerHTML = list.length ? list.map((c, idx) => `<div class="chap-row" data-idx="${idx}">
+      <button class="chk ${c.read ? "on" : ""}" data-lread="${esc(c.source_file)}||${esc(c.chapter)}" data-is="${c.read ? 1 : 0}" title="Mark chapter read">${c.read ? "✓" : ""}</button>
+      <div class="grow">
+        <b>${esc(c.chapter)}</b>
+        <div class="small mut">${esc(c.subject)} · Class ${c.class_level} · ${esc(c.source_file)} (pp. ${c.ps}-${c.pe})</div>
+        <div class="row wrap" style="margin-top:8px;gap:6px">
+          <button class="pill" style="padding:5px 12px;font-size:12px" data-lopen="${esc(c.source_file)}||${esc(c.chapter)}||${c.ps}||${c.pe}">📖 Read</button>
+          <button class="pill ${c.has_notes ? "on" : ""}" style="padding:5px 12px;font-size:12px" data-lnote="${esc(c.source_file)}||${esc(c.chapter)}">${c.has_notes ? "📝 Notes" : "✨ Generate Notes"}${c.has_custom ? " *" : ""}</button>
+        </div>
+      </div>
+    </div>`).join("") : `<div class="card small mut">No NCERT chapters match your filter.</div>`;
+  };
+
+  $("#app").innerHTML = `<h1>NCERT Library</h1>
+  <p class="mut small" id="libCount"></p>
+  <div class="pills" id="libFams">
+    <button class="pill on" data-fam="">All Subjects</button>
+    ${data.families.map(f => `<button class="pill" data-fam="${esc(f)}">${esc(f)}</button>`).join("")}
+  </div>
+  <div class="row wrap" style="margin:8px 0 12px">
+    <input class="field grow" id="libQ" placeholder="Search chapter title or book…">
+    <select class="field" id="libCls" style="width:auto">
+      <option value="0">All Classes</option>
+      ${data.classes.map(cl => `<option value="${cl}">Class ${cl}</option>`).join("")}
+    </select>
+  </div>
+  <div id="libList"></div>`;
+
+  render();
+  $("#libFams").onclick = e => {
+    const b = e.target.closest("[data-fam]"); if (!b) return;
+    selFam = b.dataset.fam;
+    $("#libFams").querySelectorAll(".pill").forEach(x => x.classList.toggle("on", x === b));
+    render();
+  };
+  $("#libCls").onchange = () => { selCls = +$("#libCls").value; render(); };
+  $("#libQ").oninput = () => { qText = $("#libQ").value; render(); };
+  $("#libList").onclick = async e => {
+    const rb = e.target.closest("[data-lread]");
+    if (rb) {
+      const [sf, ch] = rb.dataset.lread.split("||"), next = rb.dataset.is !== "1";
+      await api("/chapter/read", {method: "POST", body: {source_file: sf, chapter: ch, day: curDay, read: next}});
+      const item = data.chapters.find(x => x.source_file === sf && x.chapter === ch);
+      if (item) { item.read = next; data.read_count += next ? 1 : -1; }
+      buzz(12); render(); return;
+    }
+    const ob = e.target.closest("[data-lopen]");
+    if (ob) {
+      const [sf, ch, ps, pe] = ob.dataset.lopen.split("||");
+      openChapterReader(sf, ch, curDay, ch, ps, pe); return;
+    }
+    const nb = e.target.closest("[data-lnote]");
+    if (nb) {
+      const [sf, ch] = nb.dataset.lnote.split("||");
+      const old = nb.textContent; nb.disabled = true; nb.textContent = "Generating…";
+      try {
+        const r = await api("/chapter/notes", {method: "POST", body: {source_file: sf, chapter: ch}});
+        const item = data.chapters.find(x => x.source_file === sf && x.chapter === ch);
+        if (item) item.has_notes = true;
+        const cmap = {};
+        if (r.custom_md !== null && r.custom_md !== undefined) cmap[`${sf}||${ch}`] = r.custom_md;
+        openNoteEditor({source_file: sf, chapter: ch, subject: r.subject || "", md: r.md}, cmap);
+      } catch (er) { toast("Could not load notes: " + er.message.slice(0, 60)); }
+      nb.disabled = false; nb.textContent = old;
+    }
+  };
 }
 
 /* ---------------- SETTINGS ---------------- */
@@ -960,7 +1164,9 @@ async function loadSettings() {
       <button class="btn ghost sm" id="rb">Rebuild 75-Day Plan</button>
     </div>
   </div>
-  <div class="card"><button class="btn ghost sm" id="lo">Lock / Change PIN</button></div>`;
+  <div class="card">${st.pin_required
+    ? `<button class="btn ghost sm" id="lo">🔒 Lock App</button>`
+    : `<div class="small mut">App PIN is not set. Configure <code>UPSC_PIN</code> in <code>.env</code> or host secrets to lock the app.</div>`}</div>`;
 
   $("#prov").onchange = () => {
     const p = $("#prov").value; $("#mod").value = st.default_models[p] || "";
@@ -985,7 +1191,7 @@ async function loadSettings() {
   $("#sh").onclick = async () => { if (confirm("Shift schedule back by one day?")) { const r = await api("/shift", {method:"POST", body:{delta:-1}}); toast("Now on day " + r.day); } };
   $("#rg").onclick = async () => { const t = await api("/today"); if (t.day) { await api("/regenerate", {method:"POST", body:{day:t.day}}); toast("Regenerating…"); setTab("today"); } };
   $("#rb").onclick = async () => { await api("/plan/rebuild", {method:"POST"}); toast("75-Day Plan rebuilt (15-day quarters)!"); };
-  $("#lo").onclick = () => { localStorage.removeItem("token"); TOKEN = ""; lockScreen(); };
+  if ($("#lo")) $("#lo").onclick = () => { localStorage.removeItem("token"); TOKEN = ""; lockScreen(); };
 }
 
 /* ---------------- NAVIGATION ---------------- */
@@ -995,6 +1201,8 @@ const TABS = [
   ["plan", "Timetable", '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'],
   ["notes", "Notes", '<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>'],
   ["stats", "Progress", '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'],
+  ["pyqs", "PYQ Bank", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>'],
+  ["library", "NCERT Library", '<svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M10 7h6M10 11h6"/></svg>'],
   ["settings", "Settings", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'],
 ];
 function drawNav() {
@@ -1006,7 +1214,7 @@ function drawNav() {
 }
 function setTab(t) {
   S.tab = t; clearTimeout(pollT); $("#app").onclick = null; drawNav(); window.scrollTo(0, 0);
-  ({today: () => loadToday(), chat: renderChat, plan: loadPlan, notes: loadNotes, stats: loadStats, settings: loadSettings})[t]();
+  ({today: () => loadToday(), chat: renderChat, plan: loadPlan, pyqs: loadPyqs, library: loadLibrary, notes: loadNotes, stats: loadStats, settings: loadSettings})[t]();
 }
 $("#nav").onclick = e => { const b = e.target.closest("[data-t]"); if (b) setTab(b.dataset.t); };
 $("#sidebar").onclick = e => { const b = e.target.closest("[data-t]"); if (b) setTab(b.dataset.t); };

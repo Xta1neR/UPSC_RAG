@@ -14,6 +14,7 @@ import threading
 import time
 import zipfile
 
+from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +25,16 @@ import daily
 import planner
 from study_engine import parse_mains, parse_pyq
 
-app = FastAPI(title="UPSC 75-Day Study App")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if config.CLOUD and not config.APP_PIN:
+        raise RuntimeError("UPSC_PIN (your passphrase) must be set for a cloud deployment.")
+    threading.Thread(target=scheduler_loop, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="UPSC 75-Day Study App", lifespan=lifespan)
 STATIC = config.STATIC_DIR
 
 # ----------------------------------------------------------------------------- engine singleton
@@ -72,6 +82,7 @@ def start_generation(day: int, force: bool = False, notify: bool = False):
 _SECRET = hashlib.sha256((config.APP_PIN + "|upsc-session-v1").encode()).digest()
 _fails: dict[str, list[float]] = {}
 _all_fails: list[float] = []
+_fail_lock = threading.Lock()
 
 
 def _sig(exp: int) -> str:
@@ -108,11 +119,22 @@ _llm_hits: dict[str, list[float]] = {}
 _llm_lock = threading.Lock()
 
 
+def _prune_window(store: dict[str, list[float]], cutoff: float, max_keys: int = 512) -> None:
+    if len(store) <= max_keys:
+        return
+    stale = [k for k, ts in store.items() if not any(t >= cutoff for t in ts)]
+    for k in stale:
+        store.pop(k, None)
+
+
 def llm_rate_limit(req: Request, max_per_min: int = 20) -> None:
     ip, now = client_ip(req), time.time()
+    cutoff = now - 60.0
     with _llm_lock:
-        recent = [t for t in _llm_hits.get(ip, []) if now - t < 60.0]
+        _prune_window(_llm_hits, cutoff)
+        recent = [t for t in _llm_hits.get(ip, []) if t >= cutoff]
         if len(recent) >= max_per_min:
+            _llm_hits[ip] = recent
             raise HTTPException(429, "Rate limit exceeded for AI requests. Please wait a minute.")
         recent.append(now)
         _llm_hits[ip] = recent
@@ -130,15 +152,21 @@ def ping(x_token: str = Header(default="")):
 @open_api.post("/login")
 def login(body: dict, request: Request):
     ip, now = client_ip(request), time.time()
-    fl = [t for t in _fails.get(ip, []) if now - t < 900]
-    _fails[ip] = fl
-    _all_fails[:] = [t for t in _all_fails if now - t < 3600]
-    if len(fl) >= 5 or len(_all_fails) >= 40:
-        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
-    if not config.APP_PIN or hmac.compare_digest(str(body.get("pin", "")), config.APP_PIN):
-        return dict(token=make_token())
-    fl.append(now)
-    _all_fails.append(now)
+    with _fail_lock:
+        _prune_window(_fails, now - 900.0)
+        fl = [t for t in _fails.get(ip, []) if now - t < 900]
+        if fl:
+            _fails[ip] = fl
+        else:
+            _fails.pop(ip, None)
+        _all_fails[:] = [t for t in _all_fails if now - t < 3600]
+        if len(fl) >= 5 or len(_all_fails) >= 40:
+            raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+        if not config.APP_PIN or hmac.compare_digest(str(body.get("pin", "")), config.APP_PIN):
+            return dict(token=make_token())
+        fl.append(now)
+        _fails[ip] = fl
+        _all_fails.append(now)
     time.sleep(1.0)
     raise HTTPException(401, "Wrong passphrase")
 
@@ -222,26 +250,37 @@ def start(body: dict):
     return dict(start=d.isoformat())
 
 
+def _req_int(val, name: str) -> int:
+    try:
+        if val is None or isinstance(val, bool):
+            raise ValueError
+        return int(val)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"invalid {name}")
+
+
 @api.post("/complete")
 def complete(body: dict):
+    day = _req_int(body.get("day"), "day")
     s = eng().state
-    s.mark_complete(int(body["day"]), bool(body.get("done", True)))
-    return dict(ok=True, streak=s.streak(int(body["day"])))
+    s.mark_complete(day, bool(body.get("done", True)))
+    return dict(ok=True, streak=s.streak(day))
 
 
 @api.post("/shift")
 def shift(body: dict):
     """Fell behind? shift the whole schedule (delta=-1 repeats today's content tomorrow)."""
+    delta = _req_int(body.get("delta", -1), "delta")
     s = eng().state
-    new = max(1, daily.sync_day(s) + int(body.get("delta", -1)))
+    new = max(1, daily.sync_day(s) + delta)
     s.set_day(new)
     return dict(day=new)
 
 
 @api.post("/regenerate")
 def regenerate(body: dict):
+    day = _req_int(body.get("day"), "day")
     s = eng().state
-    day = int(body["day"])
     s.delete_packet(day)
     _gen.pop(day, None)
     start_generation(day, force=True)
@@ -283,9 +322,11 @@ def tag(body: dict):
 
 @api.post("/explain")
 def explain(body: dict, request: Request):
+    qid = str(body.get("qid") or "").strip()
+    if not qid:
+        raise HTTPException(400, "qid required")
     llm_rate_limit(request)
     e = eng()
-    qid = body["qid"]
     cached = e.state.get_explain("q:" + qid)
     if cached:
         return dict(md=cached)
@@ -297,13 +338,125 @@ def explain(body: dict, request: Request):
 
 @api.post("/more_mcqs")
 def more_mcqs(body: dict):
+    day = _req_int(body.get("day"), "day")
+    n = _req_int(body.get("n", 10), "n")
     e = eng()
-    day = int(body["day"])
     pk = e.state.get_packet(day) or {}
     plan = pk.get("plan", {})
     have = {m["id"] for m in pk.get("mcqs", [])}
-    items = daily.gather_mcqs(e, plan, int(body.get("n", 10)), day)
+    items = daily.gather_mcqs(e, plan, max(1, min(50, n)), day)
     return dict(mcqs=[m for m in items if m["id"] not in have])
+
+
+@api.get("/pyqs/filters")
+def pyq_filters():
+    e = eng()
+    s = e.state
+    rows = e.ret.db.conn.execute(
+        "SELECT subject, chapter, COUNT(*) n FROM chunks "
+        "WHERE doc_type='prelims_pyq' GROUP BY subject, chapter ORDER BY subject, n DESC"
+    ).fetchall()
+    by_subj: dict[str, dict] = {}
+    total = 0
+    for r in rows:
+        subj = r["subject"] or "General"
+        top = r["chapter"] or "General"
+        n = int(r["n"])
+        total += n
+        entry = by_subj.setdefault(subj, dict(subject=subj, count=0, topics=[]))
+        entry["count"] += n
+        entry["topics"].append(dict(topic=top, count=n))
+    attempted = s.attempted_qids("app") | s.attempted_qids("drill") | s.attempted_qids("exam")
+    seen = s.served_ids("prelims") | attempted
+    mistakes = s.mistakes(unresolved_only=True, limit=200)
+    uniq_mistake_qids = list(dict.fromkeys(m["qid"] for m in mistakes if not str(m["qid"]).startswith("sub")))
+    bm_qids = s.bookmarked_qids()
+    return dict(
+        total=total,
+        unseen=max(0, total - len(seen)),
+        unresolved_mistakes=len(uniq_mistake_qids),
+        bookmarked=len(bm_qids),
+        bookmarked_ids=bm_qids,
+        subjects=sorted(by_subj.values(), key=lambda x: x["subject"]),
+        mistakes_preview=mistakes[:20],
+    )
+
+
+@api.post("/pyqs/bookmark")
+def pyq_bookmark(body: dict):
+    qid = str(body.get("qid") or "").strip()
+    if not qid:
+        raise HTTPException(400, "qid required")
+    bookmarked = bool(body.get("bookmarked", True))
+    eng().state.set_bookmark(qid, bookmarked)
+    return dict(ok=True, bookmarked=bookmarked)
+
+
+@api.get("/pyqs/bank")
+def pyq_bank(subject: str = "", topic: str = "", mode: str = "unseen", limit: int = 20, offset: int = 0):
+    e = eng()
+    s = e.state
+    lim = max(1, min(50, limit))
+    off = max(0, offset)
+    if mode == "bookmarks":
+        qids = s.bookmarked_qids()
+        hits_map = e.ret.db.get(qids)
+        parsed = []
+        for qid in qids:
+            h = hits_map.get(qid)
+            q = parse_pyq(h) if h else None
+            if q and (not subject or q.subject == subject) and (not topic or q.topic == topic):
+                parsed.append(daily.mcq_dict(q))
+        total = len(parsed)
+        page = parsed[off:off + lim]
+        return dict(mcqs=page, total=total, has_more=(off + lim < total),
+                    attempts=s.attempts_for([m["id"] for m in page]))
+    if mode == "mistakes":
+        sql = "SELECT DISTINCT qid, subject, topic, error_tag FROM mistake_log WHERE resolved=0"
+        params: list = []
+        if subject:
+            sql += " AND subject=?"
+            params.append(subject)
+        if topic:
+            sql += " AND topic=?"
+            params.append(topic)
+        sql += " ORDER BY id DESC"
+        mrows = [r for r in s._q(sql, tuple(params)) if not str(r["qid"]).startswith("sub")]
+        qids = [r["qid"] for r in mrows]
+        tag_map = {r["qid"]: r["error_tag"] for r in mrows}
+        hits_map = e.ret.db.get(qids)
+        parsed = []
+        for qid in qids:
+            h = hits_map.get(qid)
+            q = parse_pyq(h) if h else None
+            if q:
+                item = daily.mcq_dict(q)
+                item["error_tag"] = tag_map.get(qid, "")
+                parsed.append(item)
+        total = len(parsed)
+        page = parsed[off:off + lim]
+        return dict(mcqs=page, total=total, has_more=(off + lim < total),
+                    attempts=s.attempts_for([m["id"] for m in page]))
+
+    sql = "SELECT * FROM chunks WHERE doc_type='prelims_pyq'"
+    params = []
+    if subject:
+        sql += " AND subject=?"
+        params.append(subject)
+    if topic:
+        sql += " AND chapter=?"
+        params.append(topic)
+    sql += " ORDER BY source_file, page_start, chunk_index"
+    hits = [e.ret.db._row_to_hit(r) for r in e.ret.db.conn.execute(sql, tuple(params))]
+    if mode == "unseen":
+        seen = s.served_ids("prelims") | s.attempted_qids("app") | s.attempted_qids("drill") | s.attempted_qids("exam")
+        hits = [h for h in hits if h.id not in seen]
+    parsed = [daily.mcq_dict(q) for q in (parse_pyq(h) for h in hits) if q]
+    parsed.sort(key=lambda m: not bool(m.get("answer")))
+    total = len(parsed)
+    page = parsed[off:off + lim]
+    return dict(mcqs=page, total=total, has_more=(off + lim < total),
+                attempts=s.attempts_for([m["id"] for m in page]))
 
 
 # ----------------------------------------------------------------------------- Mains / grading
@@ -340,7 +493,8 @@ def submit(b: SubmitIn, request: Request):
     if not b.text.strip():
         raise HTTPException(400, "empty answer")
     if b.kind == "dpp":
-        row = e.state.get_dpp(dpp_id=int(b.ref))
+        dpp_id = _req_int(b.ref, "ref")
+        row = e.state.get_dpp(dpp_id=dpp_id)
         if not row:
             raise HTTPException(404, "DPP not found")
         fb = e.grade("dpp", row["sheet_md"], b.text, ref=b.ref, day=b.day, dpp_id=row["id"], key_md=row["key_md"],
@@ -386,7 +540,13 @@ def exam(exam_id: int):
 
 @api.post("/exam/{exam_id}/submit")
 def exam_submit(exam_id: int, body: dict):
-    answers = {int(k): v for k, v in body.get("answers", {}).items() if v in list("abcd")}
+    raw_ans = body.get("answers", {})
+    if not isinstance(raw_ans, dict):
+        raise HTTPException(400, "answers must be an object")
+    answers = {}
+    for k, v in raw_ans.items():
+        if v in list("abcd"):
+            answers[_req_int(k, "question number")] = v
     md = eng().score_exam(exam_id, answers, None)
     return dict(report_md=md)
 
@@ -457,6 +617,83 @@ def chapter_read(body: dict):
         raise HTTPException(400, "source_file and chapter required")
     s.mark_chapter_read(sf, ch, day, read)
     return dict(ok=True, read=read)
+
+
+@api.get("/chapters")
+def list_chapters(subject_family: str = "", class_level: int = 0, q: str = ""):
+    e = eng()
+    s = e.state
+    all_ch = e.ret.db.list_chapters()
+    read_set = s.read_chapters_set()
+    ql = q.strip().lower()
+    items = []
+    families = set()
+    classes = set()
+    for c in all_ch:
+        families.add(c["subject_family"])
+        if c["class_level"]:
+            classes.add(int(c["class_level"]))
+        if subject_family and c["subject_family"] != subject_family:
+            continue
+        if class_level and int(c["class_level"] or 0) != class_level:
+            continue
+        if ql and ql not in c["chapter"].lower() and ql not in c["subject"].lower() and ql not in c["source_file"].lower():
+            continue
+        sf, ch = c["source_file"], c["chapter"]
+        has_custom = s.get_custom_note(sf, ch) is not None
+        has_saved = bool(s.notes_path_for(sf, ch))
+        items.append(dict(
+            subject=c["subject"],
+            subject_family=c["subject_family"],
+            class_level=c["class_level"],
+            source_file=sf,
+            chapter=ch,
+            ps=c["ps"],
+            pe=c["pe"],
+            n=c["n"],
+            read=(sf, ch) in read_set,
+            has_notes=has_custom or has_saved,
+            has_custom=has_custom,
+        ))
+    ordered_fams = [f for f in config.SUBJECT_ORDER if f in families] + sorted(f for f in families if f not in config.SUBJECT_ORDER)
+    return dict(
+        chapters=items,
+        total=len(all_ch),
+        read_count=len(read_set),
+        families=ordered_fams,
+        classes=sorted(classes),
+    )
+
+
+@api.post("/chapter/notes")
+def chapter_notes(body: dict, request: Request):
+    sf = str(body.get("source_file", "")).strip()
+    ch = str(body.get("chapter", "")).strip()
+    if not sf or not ch:
+        raise HTTPException(400, "source_file and chapter required")
+    e = eng()
+    s = e.state
+    force = bool(body.get("force", False))
+    custom = s.get_custom_note(sf, ch)
+    if not force:
+        np_str = s.notes_path_for(sf, ch)
+        if np_str:
+            from pathlib import Path
+            p = Path(np_str)
+            if p.exists():
+                return dict(source_file=sf, chapter=ch, md=p.read_text(encoding="utf-8"), custom_md=custom)
+    ch_meta = next((c for c in e.ret.db.list_chapters() if c["source_file"] == sf and c["chapter"] == ch), None)
+    if not ch_meta:
+        raise HTTPException(404, "chapter not found")
+    if e.llm.available:
+        llm_rate_limit(request)
+    cur_day = max(daily.sync_day(s), 1)
+    md = e.notes(
+        ch_meta["subject"], ch_meta["class_level"], ch,
+        day=cur_day, chapter=dict(ch_meta), source_file=sf,
+    )
+    return dict(source_file=sf, chapter=ch, subject=ch_meta["subject"], class_level=ch_meta["class_level"],
+                md=md, custom_md=custom)
 
 
 @api.get("/notes")
@@ -553,24 +790,31 @@ def get_settings():
         default_models=config._DEFAULT_MODEL,
         daily_mcqs=config.DAILY_MCQS,
         daily_mains=config.DAILY_MAINS,
+        pin_required=bool(config.APP_PIN),
     )
 
 
 @api.post("/settings")
 def save_settings(body: dict):
     s = eng().state
+    prev_prov = (s.get_meta("llm_provider") or config.LLM_PROVIDER).lower().strip()
+    prov = prev_prov
     if "provider" in body and body["provider"]:
         p = str(body["provider"]).lower().strip()
         if p not in ("groq", "mistral", "gemini", "openai", "anthropic", "ollama"):
             raise HTTPException(400, "unsupported provider")
         s.set_meta("llm_provider", p)
+        prov = p
+        if prov != prev_prov and s.get_meta("llm_api_key"):
+            s.set_meta("llm_api_key", "")
     if "model" in body:
         m = str(body["model"]).strip()
         s.set_meta("llm_model", m)
     if "api_key" in body:
         k = str(body["api_key"]).strip()
         if k != "__KEEP__":
-            s.set_meta("llm_api_key", k)
+            s.set_meta(f"llm_api_key_{prov}", k)
+            s.set_meta("llm_api_key", "")
     if "ollama_url" in body and body["ollama_url"]:
         s.set_meta("ollama_url", str(body["ollama_url"]).strip())
     return dict(ok=True, available=eng().llm.available)
@@ -579,13 +823,17 @@ def save_settings(body: dict):
 @api.post("/settings/test")
 def test_settings():
     e = eng()
-    if not e.llm.available:
-        return dict(ok=False, msg="No API key configured for the selected provider.")
+    provider, model, api_key, ollama_url = e.llm.cfg()
+    if not e.llm._provider_available(provider):
+        return dict(ok=False, msg=f"No API key or service configured for {provider}.")
     try:
-        out = e.llm.complete("Reply with exactly: OK", system="You are a connection test.", max_tokens=20, temperature=0.0)
-        return dict(ok=True, msg=out[:120])
+        out = e.llm._call_provider(
+            provider, model, api_key, ollama_url,
+            "Reply with exactly: OK", "You are a connection test.", 20, 0.0,
+        )
+        return dict(ok=True, msg=f"{provider} ({model}): {out.strip()[:120]}")
     except Exception as ex:
-        return dict(ok=False, msg=str(ex)[:200])
+        return dict(ok=False, msg=str(ex)[:220])
 
 
 @api.post("/plan/rebuild")
@@ -610,6 +858,7 @@ def admin_status(x_admin: str = Header(default="")):
 
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 250 * 1024 * 1024
 
 
 @open_api.post("/admin/upload")
@@ -630,17 +879,24 @@ async def admin_upload(request: Request, x_admin: str = Header(default="")):
         raise
     allowed = {"corpus.sqlite", "vectors.npz"}
     done = []
-    with zipfile.ZipFile(tmp) as z:
-        for name in z.namelist():
-            base = os.path.basename(name)
-            if base in allowed:
-                target = config.DATA_DIR / base
-                with z.open(name) as src, open(str(target) + ".new", "wb") as dst:
-                    while blk := src.read(1 << 20):
-                        dst.write(blk)
-                os.replace(str(target) + ".new", target)
-                done.append(base)
-    tmp.unlink(missing_ok=True)
+    try:
+        with zipfile.ZipFile(tmp) as z:
+            total_uncomp = sum(info.file_size for info in z.infolist() if os.path.basename(info.filename) in allowed)
+            if total_uncomp > MAX_UNCOMPRESSED_BYTES:
+                raise HTTPException(413, "uncompressed upload exceeds 250 MB limit")
+            for name in z.namelist():
+                base = os.path.basename(name)
+                if base in allowed:
+                    target = config.DATA_DIR / base
+                    with z.open(name) as src, open(str(target) + ".new", "wb") as dst:
+                        while blk := src.read(1 << 20):
+                            dst.write(blk)
+                    os.replace(str(target) + ".new", target)
+                    done.append(base)
+    except zipfile.BadZipFile:
+        raise HTTPException(400, "invalid zip file")
+    finally:
+        tmp.unlink(missing_ok=True)
     for ext in ("-wal", "-shm"):
         (config.DATA_DIR / ("corpus.sqlite" + ext)).unlink(missing_ok=True)
     try:                                   # chapter list changed -> the 75-day plan must be rebuilt
@@ -678,11 +934,7 @@ def scheduler_loop():
         time.sleep(60)
 
 
-@app.on_event("startup")
-def _startup():
-    if config.CLOUD and not config.APP_PIN:
-        raise RuntimeError("UPSC_PIN (your passphrase) must be set for a cloud deployment.")
-    threading.Thread(target=scheduler_loop, daemon=True).start()
+# (startup handled by lifespan)
 
 
 # ----------------------------------------------------------------------------- static / PWA

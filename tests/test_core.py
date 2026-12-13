@@ -41,6 +41,35 @@ class TestPYQParse(unittest.TestCase):
         self.assertEqual(blocks[0][0][1], "a")
         self.assertEqual(blocks[0][0][8], "d")
 
+    def test_split_questions_does_not_split_match_list_items(self):
+        import ingest
+        text = (
+            "Q1. Match List-I with List-II and select the correct answer:\n"
+            "List I (Temple)   List II (State)\n"
+            "A. Vidyashankara temple\n"
+            "1. Andhra Pradesh\n"
+            "B. Rajarani temple\n"
+            "2. Karnataka\n"
+            "C. Kandariya Mahadeo\n"
+            "3. Madhya Pradesh\n"
+            "D. Bhimesvara temple\n"
+            "4. Odisha\n"
+            "(a) A-2, B-4, C-3, D-1\n"
+            "(b) A-1, B-2, C-3, D-4\n"
+            "(c) A-2, B-3, C-4, D-1\n"
+            "(d) A-4, B-3, C-2, D-1\n"
+            "Ans: (a)\n"
+            "Q2. Next question stem here?\n"
+            "(a) One\n(b) Two\n(c) Three\n(d) Four\nAns: (b)\n"
+        )
+        items = ingest.split_questions(text, [(0, 1)], mains=False)
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["q_no"], 1)
+        self.assertEqual(items[1]["q_no"], 2)
+        p1 = pyq_parse.parse_question_text(items[0]["text"])
+        self.assertIsNotNone(p1)
+        self.assertEqual(p1["answer"], "a")
+
 
 class TestRetrieverAndAcronyms(unittest.TestCase):
     def test_expand_query_tokens(self):
