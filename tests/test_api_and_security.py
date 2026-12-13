@@ -250,6 +250,24 @@ class TestServerValidationAndAuth(unittest.TestCase):
         self.server._prune_window(store, cutoff=250.0, max_keys=2)
         self.assertEqual(list(store.keys()), ["3.3.3.3"])
 
+    def test_plan_returns_all_chapters_per_day_not_truncated(self):
+        self.db.add_many([
+            {
+                "id": f"nc_p{i}",
+                "text": f"Chapter {i} content about Indian Constitution and Polity.",
+                "meta": {
+                    "doc_type": "ncert", "subject": "Polity", "subject_family": "Polity",
+                    "class_level": 11, "source_file": "polity_11.pdf", "source_path": "/tmp/polity_11.pdf",
+                    "chapter_or_topic": f"Chapter {i}", "page_start": i, "page_end": i, "is_content": 1,
+                },
+            }
+            for i in range(1, 6)
+        ])
+        self.tc.post("/api/plan/rebuild", headers=self.hdr)
+        plan = self.tc.get("/api/plan", headers=self.hdr).json()
+        total_titles = sum(len(r["titles"]) for r in plan["rows"])
+        self.assertEqual(total_titles, 5)
+
     def test_ncert_library_and_ondemand_notes(self):
         self.db.add_many([
             {

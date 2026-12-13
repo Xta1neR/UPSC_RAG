@@ -212,7 +212,7 @@ def today(retry: int = 0):
     if day < 1:
         return dict(status="not_started", starts=s.get_meta("start_date"))
     if planner._plan_is_stale(s):
-        planner.build_plan(s)
+        planner.build_plan(s, db=e.ret.db)
     return day_payload(day, day, bool(retry))
 
 
@@ -225,16 +225,17 @@ def get_day(n: int, retry: int = 0):
 
 @api.get("/plan")
 def plan():
-    s = eng().state
+    e = eng()
+    s = e.state
     cur = max(daily.sync_day(s), 1)
     if planner._plan_is_stale(s):
-        planner.build_plan(s)
+        planner.build_plan(s, db=e.ret.db)
     done, have = s.completed_days(), s.packet_days()
     rows = []
     for d in range(1, config.SPRINT_DAYS + 1):
         p = s.get_plan_day(d) or {}
         titles = [i["chapter"] for i in p.get("items", [])]
-        rows.append(dict(day=d, kind=p.get("kind"), block=p.get("block"), titles=titles[:3],
+        rows.append(dict(day=d, kind=p.get("kind"), block=p.get("block"), titles=titles,
                          note=p.get("note", ""), done=d in done, ready=d in have, today=d == cur))
     return dict(current=cur, rows=rows, block_days=config.BLOCK_DAYS, exam_days=list(config.EXAM_DAYS))
 
@@ -838,8 +839,8 @@ def test_settings():
 
 @api.post("/plan/rebuild")
 def rebuild_plan():
-    s = eng().state
-    rows = planner.build_plan(s)
+    e = eng()
+    rows = planner.build_plan(e.state, db=e.ret.db)
     return dict(ok=True, days=len(rows))
 
 
