@@ -307,6 +307,23 @@ class TestServerValidationAndAuth(unittest.TestCase):
             self.assertIn("127.0.0.1:4000", calls[0])
             self.assertIn("generativelanguage.googleapis.com", calls[1])
 
+    def test_clean_output_strips_thinking_and_rejects_poisoned_cache(self):
+        clean = study_engine.LLM._clean_output("<think>internal</think>\n**Correct Answer:** (a) - Yes.")
+        self.assertEqual(clean, "**Correct Answer:** (a) - Yes.")
+
+        clean2 = study_engine.LLM._clean_output(
+            "Here's a thinking process:\n1. Read question.\n**Correct Answer:** (b) - Fact."
+        )
+        self.assertEqual(clean2, "**Correct Answer:** (b) - Fact.")
+
+        with self.assertRaises(ValueError):
+            study_engine.LLM._clean_output("Here's a thinking process:\n1. We need to produce...")
+
+        self.assertFalse(self.server._is_valid_cached_md("Here's a thinking process:\nWe need to", "q"))
+        self.assertFalse(self.server._is_valid_cached_md("Too short", "q"))
+        self.assertTrue(self.server._is_valid_cached_md("**Correct Answer:** (a) - Solid explanation with citations.", "q"))
+        self.assertTrue(self.server._is_valid_cached_md("**Introduction**\nGood structure and dimensions.", "sk"))
+
     def test_ncert_library_and_ondemand_notes(self):
         self.db.add_many([
             {

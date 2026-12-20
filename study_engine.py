@@ -189,10 +189,15 @@ class LLM:
         if provider == "freellm":
             base = self._openai_base(ollama_url)
             hdrs = {"Authorization": f"Bearer {api_key or 'freellm'}"}
+            no_think_msgs = list(msgs)
+            no_think_msgs[0] = {
+                "role": "system",
+                "content": system + "\n\nOutput ONLY the final answer; never include <think> tags or internal reasoning.",
+            }
             r = requests.post(f"{base}/chat/completions",
                               headers=hdrs,
                               json={"model": model, "max_tokens": max_tokens, "temperature": temperature,
-                                    "messages": msgs},
+                                    "messages": no_think_msgs},
                               timeout=180)
             if r.status_code == 429:
                 ra = float(r.headers.get("retry-after") or 0)
@@ -243,6 +248,19 @@ class LLM:
                                    system=system, messages=msgs[1:])
         return "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
 
+    @staticmethod
+    def _clean_output(text: str) -> str:
+        t = _THINK_BLOCK_RE.sub("", text or "")
+        t = _THINK_OPEN_RE.sub("", t).strip()
+        if _REASONING_LEAD_RE.match(t):
+            m = _ANSWER_START_RE.search(t)
+            if not m:
+                raise ValueError("LLM output truncated during reasoning")
+            t = t[m.start():].strip()
+        if not t:
+            raise ValueError("LLM returned empty output")
+        return t
+
     def complete(self, user: str, system: str = GROUNDING_RULES, max_tokens: int | None = None,
                  temperature: float = 0.2, history: list[dict] | None = None) -> str:
         import requests
@@ -261,7 +279,8 @@ class LLM:
         for prov, mod, key in targets:
             for attempt in range(3):
                 try:
-                    return self._call_provider(prov, mod, key, ollama_url, user, system, mtok, temperature, history).strip()
+                    raw = self._call_provider(prov, mod, key, ollama_url, user, system, mtok, temperature, history)
+                    return self._clean_output(raw)
                 except _RateLimitError as e:
                     errs.append(f"{prov}: {e}")
                     if e.retry_after > 65:
@@ -271,10 +290,24 @@ class LLM:
                 except requests.ConnectionError as e:
                     errs.append(f"{prov}: {e}")
                     break
+                except ValueError as e:
+                    errs.append(f"{prov}: {e}")
+                    break
                 except Exception as e:
                     errs.append(f"{prov}: {e}")
                     time.sleep(min(6, 2 * (attempt + 1)))
         raise RuntimeError(f"LLM call failed ({' | '.join(errs[:2])})")
+
+
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.S | re.I)
+_THINK_OPEN_RE = re.compile(r"<think>.*$", re.S | re.I)
+_REASONING_LEAD_RE = re.compile(
+    r"^(?:here(?:'s| is) a thinking process|thinking process|let's think|let me analyze|we need to produce|internal reasoning)\b",
+    re.I,
+)
+_ANSWER_START_RE = re.compile(
+    r"(?m)^(?:\*\*Correct Answer|\*\*Introduction|#{1,4}\s+\S|---\s*$|\*\*1\.|SCORE:)"
+)
 
 
 def build_context(hits: list[Hit], max_chars: int = config.MAX_CONTEXT_CHARS) -> str:
@@ -583,7 +616,7 @@ QUESTION:
 Respond with exactly:
 **Correct Answer:** (x) - one-line justification
 **Concept & Elimination Note:** the concept being tested (cited), then eliminate EACH wrong option in one line, naming the trap type (extreme word, swapped term, partial truth, etc.).""",
-                         fallback_hits=[pyq_hit] + ctx, max_tokens=1200)
+                         fallback_hits=[pyq_hit] + ctx, max_tokens=2500)
 
     def record_pyq_answer(self, q: PYQ, user_answer: str, day: int, error_tag: str | None = None,
                           context="drill") -> int:
@@ -634,7 +667,7 @@ Give a structured answer skeleton (target ~{q.words or 250} words):
 **Core dimensions** - 4-6 bullets; each with the argument plus a supporting example/data/constitutional or institutional angle. Cite corpus facts; tag extra examples/data {OUTSIDE}.
 **Way forward / Conclusion** - balanced, solution-oriented, forward-looking.
 **CAPF Paper-II angle** (1-2 lines on how to reframe as essay/comprehension/analysis) - tag {OUTSIDE}.""",
-                         fallback_hits=ctx, max_tokens=1800)
+                         fallback_hits=ctx, max_tokens=2800)
 
     # ================================================================ STAGE 4 - DPP pack
     def build_dpp_pack(self, pack_day: int | None = None) -> list[dict]:

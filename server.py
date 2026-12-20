@@ -329,6 +329,20 @@ def tag(body: dict):
     return dict(ok=True)
 
 
+def _is_valid_cached_md(md: str, kind: str) -> bool:
+    t = (md or "").strip()
+    if len(t) < 40 or t.startswith("⚠"):
+        return False
+    low = t.lower()
+    if any(bad in low[:300] for bad in ("<think>", "here's a thinking process", "here is a thinking process", "thinking process:", "we need to produce")):
+        return False
+    if kind == "q":
+        return "correct answer" in low
+    if kind == "sk":
+        return ("introduction" in low) or ("core dimensions" in low) or ("##" in t)
+    return True
+
+
 @api.post("/explain")
 def explain(body: dict, request: Request):
     qid = str(body.get("qid") or "").strip()
@@ -337,10 +351,10 @@ def explain(body: dict, request: Request):
     llm_rate_limit(request)
     e = eng()
     cached = e.state.get_explain("q:" + qid)
-    if cached:
+    if cached and _is_valid_cached_md(cached, "q"):
         return dict(md=cached)
     md = e.explain_pyq(_load_pyq(qid))
-    if not md.startswith("⚠"):
+    if _is_valid_cached_md(md, "q"):
         e.state.put_explain("q:" + qid, md)
     return dict(md=md)
 
@@ -474,14 +488,14 @@ def skeleton(qid: str, request: Request):
     llm_rate_limit(request)
     e = eng()
     cached = e.state.get_explain("sk:" + qid)
-    if cached:
+    if cached and _is_valid_cached_md(cached, "sk"):
         return dict(md=cached)
     hit = e.ret.db.get([qid]).get(qid)
     if not hit:
         raise HTTPException(404, "question not found")
     q = parse_mains(hit)
     md = e.mains_skeleton(q, hit.meta.get("topic_family") or None)
-    if not md.startswith("⚠"):
+    if _is_valid_cached_md(md, "sk"):
         e.state.put_explain("sk:" + qid, md)
     return dict(md=md)
 
