@@ -334,7 +334,11 @@ def _is_valid_cached_md(md: str, kind: str) -> bool:
     if len(t) < 40 or t.startswith("⚠"):
         return False
     low = t.lower()
-    if any(bad in low[:300] for bad in ("<think>", "here's a thinking process", "here is a thinking process", "thinking process:", "we need to produce")):
+    if any(bad in low[:300] for bad in (
+        "<think>", "here's a thinking process", "here is a thinking process", "thinking process:",
+        "we need to produce", "we need to answer", "we need to respond", "we need to provide",
+        "we need to explain", "we need to output", "we need to follow",
+    )):
         return False
     if kind == "q":
         return "correct answer" in low

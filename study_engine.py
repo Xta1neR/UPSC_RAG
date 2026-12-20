@@ -302,7 +302,8 @@ class LLM:
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.S | re.I)
 _THINK_OPEN_RE = re.compile(r"<think>.*$", re.S | re.I)
 _REASONING_LEAD_RE = re.compile(
-    r"^(?:here(?:'s| is) a thinking process|thinking process|let's think|let me analyze|we need to produce|internal reasoning)\b",
+    r"^(?:here(?:'s| is) a thinking process|thinking process|let's think|let me analyze|"
+    r"we need to (?:produce|answer|respond|provide|explain|output|follow)|internal reasoning)\b",
     re.I,
 )
 _ANSWER_START_RE = re.compile(

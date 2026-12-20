@@ -325,6 +325,8 @@ class TestServerValidationAndAuth(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             study_engine.LLM._clean_output("Here's a thinking process:\n1. We need to produce...")
+        with self.assertRaises(ValueError):
+            study_engine.LLM._clean_output('We need to answer: "How does DPSP connect to Fundamental Rights?"')
 
         self.assertFalse(self.server._is_valid_cached_md("Here's a thinking process:\nWe need to", "q"))
         self.assertFalse(self.server._is_valid_cached_md("Too short", "q"))
