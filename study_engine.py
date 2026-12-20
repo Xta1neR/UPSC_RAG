@@ -413,11 +413,18 @@ class MainsQ:
     origin: str = "corpus"
 
 
+_MAINS_WATERMARK_RE = re.compile(
+    r"\s*(?:UnlockIAS\s*\|.*|www\.unlockias\.in\S*.*|\b(?:19|20)\d{2}\s+GS-[IVX1-4]+\s+\d+(?:\.\d+)?M\b.*)$",
+    re.I,
+)
+
+
 def parse_mains(hit: Hit) -> MainsQ:
     t = re.sub(r"\s+", " ", hit.text).strip()
     t = re.sub(r"^(?:Q(?:uestion)?\.?\s*)?\d{1,3}\s*[\.\):]\s*", "", t)
-    mk = re.search(r"\(?\b(\d{1,2})\s*marks?\b\)?", t, re.I)
-    wd = re.search(r"\b(\d{2,3})\s*words\b", t, re.I)
+    mk = re.search(r"\(?\b(\d{1,2}(?:\.\d+)?)\s*(?:marks?|M)\b\)?", t, re.I)
+    wd = re.search(r"\b(\d{2,3})\s*(?:words|W)\b", t, re.I)
+    t = _MAINS_WATERMARK_RE.sub("", t).strip()
     m = hit.meta
     return MainsQ(hit.id, t, m.get("source_file", ""), int(m.get("page_start", 0)), int(m.get("gs_paper", 0)),
                   int(m.get("year", 0)), m.get("chapter_or_topic", ""),
@@ -425,6 +432,7 @@ def parse_mains(hit: Hit) -> MainsQ:
 
 
 def directive_breakdown(q: str) -> str:
+    q = _MAINS_WATERMARK_RE.sub("", q or "").strip()
     low = q.lower()
     found = [d for d in sorted(config.DIRECTIVE_GUIDE, key=len, reverse=True) if re.search(rf"\b{re.escape(d)}\b", low)]
     # keep only the most specific hit per overlapping directive (e.g. 'critically examine' hides 'examine')

@@ -18,7 +18,8 @@ def day_kind(day: int) -> str:
     if day <= config.SPRINT_DAYS:
         if day in config.EXAM_DAYS:
             return "exam"
-        if day % config.DPP_EVERY == 0:
+        # Avoid back-to-back DPP -> Grand Exam clustering (skip DPP within 3 days before an exam)
+        if day % config.DPP_EVERY == 0 and not any(0 < ex - day <= 3 for ex in config.EXAM_DAYS):
             return "dpp"
         return "study"
     if (day - config.SPRINT_DAYS) % config.REVISION_EXAM_EVERY == 0:
@@ -33,9 +34,9 @@ def block_of(day: int) -> int:
 
 
 def _split_large_chapters(chapters: list[dict], target_units: int) -> list[dict]:
-    """Split book-level or very large chapters into page-range study units so every study day has concrete reading."""
+    """Split book-level or very large chapters into page-range study units so every study day has balanced reading."""
     total_w = sum(c["n"] for c in chapters) or 1
-    unit_chunks = max(25, total_w // max(1, target_units))
+    unit_chunks = max(22, round((total_w / max(1, target_units)) * 0.85))
     out: list[dict] = []
     for c in chapters:
         n_parts = max(1, round(c["n"] / unit_chunks))
@@ -62,34 +63,67 @@ def _split_large_chapters(chapters: list[dict], target_units: int) -> list[dict]
     return out
 
 
+def _chapter_priority(c: dict) -> tuple:
+    """Order chapters within a subject by UPSC relevance (Indian/core books before peripheral/world chapters)."""
+    fam = c["subject_family"]
+    cl = int(c.get("class_level") or 0)
+    ch = c.get("chapter", "").lower()
+    sf = c.get("source_file", "").lower()
+    if fam == "Polity":
+        # Class 11 Constitution at Work first, then 11 Part 2, 12, 10, 9
+        rank = {11: 0, 12: 1, 10: 2, 9: 3}.get(cl, 4)
+        part = 0 if "part-1" in sf else 1
+        return (rank, part, c.get("ps", 0))
+    if fam == "History":
+        # Indian History (Class 12 Themes Part 1-3) first, then Class 10, 9; deleted/low-yield Cricket/Clothing last
+        low_yield = 1 if ("cricket" in ch or "clothing" in ch) else 0
+        rank = {12: 0, 10: 1, 9: 2, 11: 3}.get(cl, 4)
+        return (low_yield, rank, sf, c.get("ps", 0))
+    if fam == "Geography":
+        rank = {11: 0, 12: 1, 9: 2, 10: 3}.get(cl, 4)
+        return (rank, sf, c.get("ps", 0))
+    if fam == "Economy":
+        rank = {11: 0, 12: 1, 10: 2, 9: 3}.get(cl, 4)
+        return (rank, sf, c.get("ps", 0))
+    return (cl, sf, c.get("ps", 0))
+
+
+def _is_ecology_chapter(c: dict) -> bool:
+    ch = c.get("chapter", "").lower()
+    return c.get("subject_family") == "Science & Technology" and any(
+        k in ch for k in ("organisms and populations", "ecosystem", "biodiversity", "environmental issues")
+    )
+
+
 def build_plan(state: StateManager, db: ChunkDB | None = None) -> list[dict]:
     """Distribute every ingested NCERT chapter over the sprint's study days (weight = chunk count),
-    in config.SUBJECT_ORDER, so the full corpus gets a first pass by Day 75."""
+    in config.SUBJECT_ORDER, so the full corpus gets a balanced first pass by Day 75."""
     db = db or ChunkDB()
+    all_raw = db.list_chapters()
+    by_fam: dict[str, list[dict]] = {}
+    for c in all_raw:
+        fam = "Environment & Ecology" if _is_ecology_chapter(c) else c["subject_family"]
+        c_copy = dict(c, subject_family=fam)
+        by_fam.setdefault(fam, []).append(c_copy)
+
     raw_chapters: list[dict] = []
     for fam in config.SUBJECT_ORDER:
-        raw_chapters += db.list_chapters(subject_family=fam)
-    for c in db.list_chapters():                      # any subject not in SUBJECT_ORDER goes last
-        if c["subject_family"] not in config.SUBJECT_ORDER:
-            raw_chapters.append(c)
+        raw_chapters += sorted(by_fam.pop(fam, []), key=_chapter_priority)
+    for fam in sorted(by_fam):
+        raw_chapters += sorted(by_fam[fam], key=_chapter_priority)
 
     study_days = [d for d in range(1, config.SPRINT_DAYS + 1) if day_kind(d) == "study"]
     chapters = _split_large_chapters(raw_chapters, len(study_days)) if raw_chapters else []
     buckets: dict[int, list[dict]] = {d: [] for d in study_days}
     if chapters:
-        if len(chapters) >= len(study_days):
-            for idx, c in enumerate(chapters):
-                slot = min((idx * len(study_days)) // len(chapters), len(study_days) - 1)
-                buckets[study_days[slot]].append(c)
-        else:
-            total_w = sum(c["n"] for c in chapters) or 1
-            target = total_w / len(study_days)
-            cum = 0.0
-            for c in chapters:
-                mid = cum + c["n"] / 2
-                slot = min(int(mid / target), len(study_days) - 1)
-                buckets[study_days[slot]].append(c)
-                cum += c["n"]
+        total_w = sum(c["n"] for c in chapters) or 1
+        target = total_w / len(study_days)
+        cum = 0.0
+        for c in chapters:
+            mid = cum + c["n"] / 2.0
+            slot = min(int(mid / target), len(study_days) - 1)
+            buckets[study_days[slot]].append(c)
+            cum += c["n"]
 
     rows, last_fam = [], config.SUBJECT_ORDER[0]
     for d in range(1, config.SPRINT_DAYS + 1):

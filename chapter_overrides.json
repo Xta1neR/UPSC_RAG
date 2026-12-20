@@ -274,5 +274,22 @@
     ["Chapter 8 - Textiles", 83, 96],
     ["Chapter 9 - Painting", 97, 110],
     ["Chapter 10 - Theatre Crafts", 111, 125]
+  ],
+  "NCERT-Class-10-Science.pdf": [
+    ["Front matter", 1, 1],
+    ["Chapter 1 - Chemical Reactions and Equations", 2, 17],
+    ["Chapter 2 - Acids, Bases and Salts", 18, 37],
+    ["Chapter 3 - Metals, Non-metals and Carbon Compounds", 38, 79],
+    ["Chapter 5 - Periodic Classification of Elements", 80, 93],
+    ["Chapter 6 - Life Processes", 94, 114],
+    ["Chapter 7 - Control and Coordination", 115, 142],
+    ["Chapter 9 - Heredity and Evolution", 143, 160],
+    ["Chapter 10 - Light - Reflection, Refraction and Human Eye", 161, 199],
+    ["Chapter 12 - Electricity", 200, 223],
+    ["Chapter 13 - Magnetic Effects of Electric Current", 224, 242],
+    ["Chapter 14 - Sources of Energy", 243, 256],
+    ["Chapter 15 - Our Environment", 257, 266],
+    ["Chapter 16 - Management of Natural Resources", 267, 280],
+    ["Answers", 281, 282]
   ]
 }

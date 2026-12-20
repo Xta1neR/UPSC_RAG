@@ -29,6 +29,28 @@ class TestPYQParse(unittest.TestCase):
         self.assertEqual(set(p["options"].keys()), {"a", "b", "c", "d"})
         self.assertIn("B is correct", p["explanation"])
 
+    def test_footer_stripped_from_explanation_and_mains_watermark(self):
+        raw = (
+            "Q5. Consider the following:\n"
+            "(a) A\n(b) B\n(c) C\n(d) D\n"
+            "Ans: (c) UPSC 2026 Indian Polity › Political Theory & Concepts"
+        )
+        p = pyq_parse.parse_question_text(raw)
+        self.assertIsNotNone(p)
+        self.assertEqual(p["answer"], "c")
+        self.assertEqual(p["explanation"], "")
+
+        hit = retriever.Hit(
+            id="m1",
+            text="Q1. Critically examine the role of Governor. UnlockIAS | www.unlockias.in/upsc-mains-pyq/gs-paper-2 2016 GS-II 12.5M · 200W",
+            meta={"source_file": "gs2.pdf", "page_start": 1, "gs_paper": 2, "year": 2016, "chapter_or_topic": "Polity"},
+        )
+        mq = study_engine.parse_mains(hit)
+        self.assertNotIn("UnlockIAS", mq.text)
+        bd = study_engine.directive_breakdown(mq.text)
+        self.assertNotIn("UnlockIAS", bd)
+        self.assertNotIn("Sub-parts to cover: 2", bd)
+
     def test_extract_key_blocks(self):
         lines = [
             "Answer Key",
@@ -113,6 +135,7 @@ class TestPlanner(unittest.TestCase):
     def test_day_kind(self):
         self.assertEqual(planner.day_kind(1), "study")
         self.assertEqual(planner.day_kind(7), "dpp")
+        self.assertEqual(planner.day_kind(14), "study")   # avoids back-to-back DPP -> Day 15 Exam
         self.assertEqual(planner.day_kind(15), "exam")
         self.assertEqual(planner.day_kind(75), "exam")
         self.assertEqual(planner.day_kind(76), "revision")

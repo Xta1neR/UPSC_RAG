@@ -36,6 +36,16 @@ def find_answer(text: str, start: int = 0) -> tuple[str | None, int, int]:
     return None, -1, -1
 
 
+_FOOTER_RE = re.compile(r"\s*(?:UPSC\s+(?:19|20)\d{2}\b.*|UnlockIAS\s*\|.*|www\.unlockias\.in\S*.*)$", re.I)
+
+
+def _clean_explanation(raw: str, explicit: bool) -> str:
+    s = _FOOTER_RE.sub("", raw).strip(" )].:-–")
+    if not explicit and (len(s) < 15 or "›" in s[:60]):
+        return ""
+    return s
+
+
 def parse_question_text(raw: str) -> dict | None:
     """-> dict(stem, options{a..d}, answer|None, explanation) or None if 4 ordered options are not found."""
     norm = normalize(raw)
@@ -63,9 +73,9 @@ def parse_question_text(raw: str) -> dict | None:
         end = pos[i + 1][1] if i < 3 else cut
         options[letter] = text[e:end].strip()
     if em:
-        explanation = text[em.end():].strip()
+        explanation = _clean_explanation(text[em.end():], explicit=True)
     elif ans:
-        explanation = text[a_e:].strip(" .:-–")
+        explanation = _clean_explanation(text[a_e:], explicit=False)
     else:
         explanation = ""
     return dict(stem=stem, options=options, answer=ans, explanation=explanation)

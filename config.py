@@ -137,8 +137,8 @@ MAINS_PAPERS_FOR = {
     "Environment & Ecology": [3], "Current Affairs": [2, 3],
 }
 # Order in which NCERT subjects are scheduled across the 75 days
-SUBJECT_ORDER = ["History", "Geography", "Art & Culture", "Polity", "Economy",
-                 "Science & Technology", "Sociology"]
+SUBJECT_ORDER = ["Polity", "History", "Geography", "Environment & Ecology", "Economy",
+                 "Art & Culture", "Science & Technology", "Sociology"]
 
 _SUBJECT_RULES = [  # (regex, subject)
     (r"ancient", "Ancient History"), (r"medieval", "Medieval History"),
@@ -282,7 +282,7 @@ ERROR_TAGS = ("concept_gap", "misread_question", "factual_trap", "guess_error")
 # --------------------------------------------------------------------------- automation / app
 APP_PIN = os.getenv("UPSC_PIN", "")                 # set a PIN if the app is reachable beyond your own Wi-Fi
 SERVER_HOST = os.getenv("UPSC_HOST", "0.0.0.0")
-DAILY_MCQS = int(os.getenv("UPSC_DAILY_MCQS", "15"))
+DAILY_MCQS = int(os.getenv("UPSC_DAILY_MCQS", "25"))
 NTFY_TOPIC = os.getenv("UPSC_NTFY_TOPIC", "")       # optional phone push via the free ntfy.sh app
 STATIC_DIR = PROJECT_DIR / "static"
 

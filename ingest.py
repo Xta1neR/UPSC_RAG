@@ -562,7 +562,7 @@ def split_questions(full_text: str, page_of: list[tuple[int, int]], mains: bool)
         raw = full_text[off:end].strip()
         if len(raw) < 20:
             continue
-        ym = _YEAR.search(raw[:200])
+        ym = re.search(r"\bUPSC\s+(19[89]\d|20[0-3]\d)\b", raw, re.I) or _YEAR.search(raw)
         items.append(dict(text=raw, q_no=num, page_start=page_at(off), page_end=page_at(max(off, end - 1)),
                           year=int(ym.group(1)) if ym else 0))
     return items
