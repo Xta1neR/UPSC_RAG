@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS pyq_attempts(
     user_answer TEXT, correct_answer TEXT, is_correct INTEGER, error_tag TEXT);
 CREATE TABLE IF NOT EXISTS mistake_log(
     id INTEGER PRIMARY KEY AUTOINCREMENT, attempt_id INTEGER, ts TEXT, day INTEGER, qid TEXT,
-    subject TEXT, topic TEXT, error_tag TEXT, resolved INTEGER DEFAULT 0, note TEXT);
+    subject TEXT, topic TEXT, error_tag TEXT, resolved INTEGER DEFAULT 0, note TEXT,
+    review_stage INTEGER DEFAULT 0, next_review_at TEXT);
 CREATE TABLE IF NOT EXISTS served_items(kind TEXT, item_id TEXT, day INTEGER, PRIMARY KEY(kind,item_id));
 CREATE TABLE IF NOT EXISTS dpp_history(
     id INTEGER PRIMARY KEY AUTOINCREMENT, week_no INTEGER, pack_day INTEGER, sheet_no INTEGER,
@@ -59,6 +60,15 @@ class StateManager:
     def __init__(self, path=config.STATE_DB):
         self._path, self._tl = str(path), threading.local()
         self.conn.executescript(SCHEMA)
+        for col_sql in (
+            "ALTER TABLE mistake_log ADD COLUMN review_stage INTEGER DEFAULT 0",
+            "ALTER TABLE mistake_log ADD COLUMN next_review_at TEXT",
+        ):
+            try:
+                self.conn.execute(col_sql)
+                self.conn.commit()
+            except sqlite3.OperationalError:
+                pass
         if self.get_meta("day") is None:
             self.set_meta("day", "1")
             self.set_meta("start_date", config.today().isoformat())
@@ -163,12 +173,19 @@ class StateManager:
                       (_now(), day, context, qid, doc_type, subject, topic, source_file, page,
                        user_answer, correct_answer, ok, None if ok else error_tag))
         aid = cur.lastrowid
-        if ok:  # a correct re-attempt resolves older mistakes on the same question
-            self._x("UPDATE mistake_log SET resolved=1 WHERE qid=? AND resolved=0", (qid,))
+        if ok:  # a correct re-attempt resolves older mistakes and schedules 3/7/14-day spaced review
+            rows = self._q("SELECT id, COALESCE(review_stage, 0) st FROM mistake_log WHERE qid=?", (qid,))
+            for r in rows:
+                nxt_stage = int(r["st"]) + 1
+                days_gap = {1: 3, 2: 7, 3: 14}.get(nxt_stage, 30)
+                nxt_date = (config.today() + dt.timedelta(days=days_gap)).isoformat()
+                self._x("UPDATE mistake_log SET resolved=1, review_stage=?, next_review_at=? WHERE id=?",
+                        (nxt_stage, nxt_date, r["id"]))
         elif user_answer:
             tag = error_tag if error_tag in config.ERROR_TAGS else "concept_gap"
-            self._x("INSERT INTO mistake_log(attempt_id,ts,day,qid,subject,topic,error_tag) VALUES(?,?,?,?,?,?,?)",
-                    (aid, _now(), day, qid, subject, topic, tag))
+            self._x("INSERT INTO mistake_log(attempt_id,ts,day,qid,subject,topic,error_tag,review_stage,next_review_at) "
+                    "VALUES(?,?,?,?,?,?,?,0,?)",
+                    (aid, _now(), day, qid, subject, topic, tag, config.today().isoformat()))
         self.log_event("attempt", qid=qid, ok=ok, topic=topic, tag=error_tag)
         return aid
 
@@ -196,7 +213,14 @@ class StateManager:
             r["dominant_error"] = max(set(tags), key=tags.count) if tags and tags[0] else ""
         return rows
 
-    def mistakes(self, unresolved_only=True, limit=50) -> list[dict]:
+    def mistakes(self, unresolved_only=True, limit=50, due_only=False) -> list[dict]:
+        today_s = config.today().isoformat()
+        if due_only:
+            return self._q(
+                "SELECT * FROM mistake_log WHERE resolved=0 OR (next_review_at IS NOT NULL AND next_review_at<=?) "
+                "ORDER BY resolved ASC, next_review_at ASC, id DESC LIMIT ?",
+                (today_s, limit),
+            )
         sql = "SELECT * FROM mistake_log" + (" WHERE resolved=0" if unresolved_only else "") + " ORDER BY id DESC LIMIT ?"
         return self._q(sql, (limit,))
 

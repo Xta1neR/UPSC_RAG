@@ -218,6 +218,8 @@ function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").
 function fmtStem(s){
   let t = String(s??"").trim();
   t = t.replace(/\s+(?=(?:[1-9]|I{1,3}|IV)\.\s+)/g, "\n");
+  t = t.replace(/\s+(?=(?:[A-D])\.\s+)/g, "\n");
+  t = t.replace(/\s+(?=(?:Statement[\s-]+[12I]+|List[\s-]+[I12]+|Code\s*:)\b)/gi, "\n");
   t = t.replace(/\s+(?=(?:Select the|Which of the|How many of the|Consider the following)\b)/g, "\n");
   return esc(t);
 }

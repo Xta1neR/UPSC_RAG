@@ -417,6 +417,8 @@ def pyq_bookmark(body: dict):
 
 @api.get("/pyqs/bank")
 def pyq_bank(subject: str = "", topic: str = "", mode: str = "unseen", limit: int = 20, offset: int = 0):
+    if mode not in ("unseen", "all", "mistakes", "bookmarks"):
+        raise HTTPException(400, "invalid mode")
     e = eng()
     s = e.state
     lim = max(1, min(50, limit))
@@ -574,6 +576,16 @@ def exam_submit(exam_id: int, body: dict):
     return dict(report_md=md)
 
 
+@api.get("/mistakes")
+def list_mistakes(unresolved_only: bool = True, due_only: bool = False, limit: int = 50):
+    s = eng().state
+    lim = max(1, min(200, limit))
+    items = s.mistakes(unresolved_only=unresolved_only, limit=lim, due_only=due_only)
+    due_count = len(s.mistakes(due_only=True, limit=200))
+    open_count = len(s.mistakes(unresolved_only=True, limit=200))
+    return dict(mistakes=items, open_count=open_count, due_count=due_count)
+
+
 # ----------------------------------------------------------------------------- stats
 @api.get("/stats")
 def stats():
@@ -595,6 +607,8 @@ def stats():
                 chapters=dict(done=len(done_ch), total=len(all_ch)),
                 pyq=dict(prelims_seen=len(s.served_ids("prelims")), prelims_total=n_pre,
                          mains_seen=len(s.served_ids("mains")), mains_total=n_mains),
+                open_mistakes=len(s.mistakes(unresolved_only=True, limit=200)),
+                due_reviews=len(s.mistakes(due_only=True, limit=200)),
                 exams=s.list_exams(), read_chapters=len(s.read_chapters_set()))
 
 

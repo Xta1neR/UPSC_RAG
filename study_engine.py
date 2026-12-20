@@ -321,27 +321,49 @@ def build_context(hits: list[Hit], max_chars: int = config.MAX_CONTEXT_CHARS) ->
     return "\n".join(out)
 
 
-_CITE_RE = re.compile(r"\[([^\[\]]+?\.pdf),\s*pp?\.\s*(\d+)(?:[-–](\d+))?\]", re.I)
+_BRACKET_PDF_RE = re.compile(r"\[([^\[\]]*\.pdf[^\[\]]*)\]", re.I)
+_CITE_PART_RE = re.compile(r"([^,;\[\]]+?\.pdf),\s*pp?\.\s*(\d+)(?:[-–](\d+))?", re.I)
 
 
 def verify_citations(text: str, hits: list[Hit]) -> list[str]:
-    """Return any [source_file, p. X] citations in `text` not backed by `hits`."""
+    """Return any [source_file, p. X] citations in `text` not backed by `hits` (supports multi-citation brackets)."""
     unverified: list[str] = []
-    for m in _CITE_RE.finditer(text or ""):
-        sf = m.group(1).strip().lower()
-        p1 = int(m.group(2))
-        p2 = int(m.group(3) or p1)
-        matched = any(
-            h.meta.get("source_file", "").lower() == sf
-            and int(h.meta.get("page_start", 0) or 0) <= p2
-            and int(h.meta.get("page_end", 0) or 0) >= p1
-            for h in hits
-        )
-        if not matched:
-            cite = m.group(0)
-            if cite not in unverified:
-                unverified.append(cite)
+    for bm in _BRACKET_PDF_RE.finditer(text or ""):
+        inner = bm.group(1)
+        parts = list(_CITE_PART_RE.finditer(inner))
+        if not parts:
+            continue
+        for m in parts:
+            sf = m.group(1).strip().lower()
+            p1 = int(m.group(2))
+            p2 = int(m.group(3) or p1)
+            matched = any(
+                h.meta.get("source_file", "").lower() == sf
+                and int(h.meta.get("page_start", 0) or 0) <= p2
+                and int(h.meta.get("page_end", 0) or 0) >= p1
+                for h in hits
+            )
+            if not matched:
+                cite = f"[{m.group(1).strip()}, p. {p1}" + (f"-{p2}" if p2 != p1 else "") + "]"
+                if cite not in unverified:
+                    unverified.append(cite)
     return unverified
+
+
+_NOISE_SECTION_RE = re.compile(
+    r"^(?:read a cartoon|source\s+[a-z0-9]+|activity\b|let'?s\s+(?:discuss|work|imagine|do)|"
+    r"do you know|box\s*\d+|check your progress|exercises?|new words|intext questions)\b",
+    re.I,
+)
+
+
+def _clean_sections(hits: list[Hit]) -> list[str]:
+    out = []
+    for h in hits:
+        s = (h.meta.get("section") or "").strip()
+        if s and not _NOISE_SECTION_RE.match(s) and s not in out:
+            out.append(s)
+    return out
 
 
 def _slug(s: str) -> str:
@@ -498,7 +520,7 @@ class StudyEngine:
                 hits = sliced
         if not hits:
             return "Chapter has no indexed chunks."
-        sections = list(dict.fromkeys(h.meta.get("section", "") for h in hits if h.meta.get("section")))
+        sections = _clean_sections(hits)
         fam = chapter["subject_family"]
         header = (f"# {chapter['chapter']}\n*{chapter['subject']} · Class {chapter['class_level']} · "
                   f"{chapter['source_file']} pp.{chapter['ps']}-{chapter['pe']}*\n\n")
@@ -749,7 +771,9 @@ Then an answer key: Section A = 3-4 bullet pointers per question; Section B = co
               day: int | None = None, dpp_id: int | None = None, key_md: str = "") -> str:
         day = day or self.state.get_day()
         query = (topic_hint + " " + question)[:600] + " " + answer[:400]
-        hits = self.ret.search(query, k=8) + self.ret.search(question[:400], k=4, doc_type="ncert")
+        _, fam = config.canonical_subject(topic_hint) if topic_hint else ("", "Unknown")
+        fams = config.RELATED_FAMILIES.get(fam, [fam]) if fam != "Unknown" else None
+        hits = self.ret.search(query, k=8) + self.ret.search(question[:400], k=4, doc_type="ncert", subject_family=fams)
         hits = list({h.id: h for h in hits}.values())
         keyblock = f"\nOFFICIAL ANSWER KEY FOR THIS SHEET (generated from corpus earlier):\n{key_md}\n" if key_md else ""
         fb = self._gen(f"""CONTEXT (retrieved from the corpus):
@@ -770,6 +794,7 @@ List claims as: ✅ verified [source_file, p. X] | ⚠ NOT FOUND in retrieved ch
 Missed sub-parts, missing counter-arguments, examples/data, CSE vs CAPF analytical depth. Tag anything beyond the corpus {OUTSIDE}.
 ## 4. Model Improvement
 A concise high-scoring introduction, refined bullet points for the body, and a balanced conclusion.
+Calibrate strictly to real UPSC CSE Mains marking: 0-2 = off-topic/poor, 3-4.5 = average/partial, 5-6 = good structured answer, 6.5-7.5 = exceptional topper-grade (never award >= 8/10 unless virtually flawless with rich data, constitutional articles, and balanced conclusion).
 Finish with a single line: SCORE: x/10  and a second line: ERROR_TAGS: comma-separated from {', '.join(config.ERROR_TAGS)} (or none).""",
                        fallback_hits=hits, max_tokens=3500, temperature=0.1)
         sm = re.search(r"SCORE:\s*([\d.]+)\s*/\s*10", fb)

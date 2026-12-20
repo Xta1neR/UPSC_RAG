@@ -153,9 +153,24 @@ class TestCitationVerification(unittest.TestCase):
         good = "Fact one [NCERT-Class-11-Polity.pdf, p. 11]."
         self.assertEqual(study_engine.verify_citations(good, hits), [])
 
+        # Multi-citation brackets (comma and semicolon)
+        hits2 = hits + [
+            retriever.Hit(id="h2", text="Art", meta={"source_file": "b.pdf", "page_start": 5, "page_end": 5})
+        ]
+        multi = "Combined [NCERT-Class-11-Polity.pdf, p. 11, b.pdf, p. 5] and [NCERT-Class-11-Polity.pdf, p. 10; b.pdf, p. 5]."
+        self.assertEqual(study_engine.verify_citations(multi, hits2), [])
+
         bad = "Fact two [NCERT-Class-11-Polity.pdf, p. 99] and [Fake.pdf, p. 1]."
         unv = study_engine.verify_citations(bad, hits)
         self.assertEqual(len(unv), 2)
+
+        # Callout noise filtering
+        sec_hits = [
+            retriever.Hit(id="s1", text="t", meta={"section": "READ A CARTOON"}),
+            retriever.Hit(id="s2", text="t", meta={"section": "Source A"}),
+            retriever.Hit(id="s3", text="t", meta={"section": "1.1 Fundamental Rights"}),
+        ]
+        self.assertEqual(study_engine._clean_sections(sec_hits), ["1.1 Fundamental Rights"])
 
 
 class TestServerRoutes(unittest.TestCase):

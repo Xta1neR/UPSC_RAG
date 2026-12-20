@@ -214,11 +214,18 @@ class TestServerValidationAndAuth(unittest.TestCase):
         self.assertEqual(bm["total"], 1)
         self.assertEqual(bm["mcqs"][0]["id"], "pq1")
 
-        # Re-attempt pq1 correctly -> resolves mistake
+        # Re-attempt pq1 correctly -> resolves mistake and schedules 3-day spaced review
         ans_ok = self.tc.post("/api/answer", json={"qid": "pq1", "answer": "a", "day": 1}, headers=self.hdr).json()
         self.assertTrue(ans_ok["correct"])
         bm2 = self.tc.get("/api/pyqs/bank?mode=mistakes", headers=self.hdr).json()
         self.assertEqual(bm2["total"], 0)
+        mk = self.tc.get("/api/mistakes?unresolved_only=false", headers=self.hdr).json()
+        self.assertEqual(mk["open_count"], 0)
+        self.assertEqual(mk["mistakes"][0]["review_stage"], 1)
+        self.assertTrue(bool(mk["mistakes"][0]["next_review_at"]))
+
+        # Invalid mode returns 400
+        self.assertEqual(self.tc.get("/api/pyqs/bank?mode=bookmarked", headers=self.hdr).status_code, 400)
 
         # Bookmark pq2 -> appears in filters & bookmarks mode
         self.assertEqual(self.tc.post("/api/pyqs/bookmark", json={}, headers=self.hdr).status_code, 400)
