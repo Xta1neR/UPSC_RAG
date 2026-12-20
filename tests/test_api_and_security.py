@@ -269,6 +269,44 @@ class TestServerValidationAndAuth(unittest.TestCase):
         self.assertEqual(len(all_titles), 5)
         self.assertIn("Class 11 - Polity - Chapter 01", all_titles)
 
+    def test_freellm_provider_and_gemini_fallback_on_connection_error(self):
+        import requests
+        r = self.tc.post("/api/settings", json={
+            "provider": "freellm",
+            "model": "auto",
+            "freellm_url": "http://127.0.0.1:4000/v1",
+            "api_key": "__KEEP__",
+        }, headers=self.hdr)
+        self.assertEqual(r.status_code, 200)
+        st = self.tc.get("/api/settings", headers=self.hdr).json()
+        self.assertEqual(st["provider"], "freellm")
+        self.assertEqual(st["freellm_url"], "http://127.0.0.1:4000/v1")
+
+        # When freellm raises ConnectionError, LLM.complete() immediately falls back to gemini
+        llm = self.server._engine.llm
+        calls = []
+
+        class _OkGeminiResp:
+            ok = True
+            status_code = 200
+            def json(self):
+                return {"candidates": [{"content": {"parts": [{"text": "OK_FROM_GEMINI"}]}}]}
+
+        def fake_post(url, **kwargs):
+            calls.append(url)
+            if "127.0.0.1:4000" in url:
+                raise requests.ConnectionError("FreeLLM not running")
+            return _OkGeminiResp()
+
+        with patch.object(config, "FALLBACK_LLM_PROVIDER", "gemini"), \
+             patch.object(config, "GEMINI_API_KEY", "gem_test_key"), \
+             patch("requests.post", side_effect=fake_post):
+            out = llm.complete("Reply OK", max_tokens=10, temperature=0.0)
+            self.assertEqual(out, "OK_FROM_GEMINI")
+            self.assertEqual(len(calls), 2)
+            self.assertIn("127.0.0.1:4000", calls[0])
+            self.assertIn("generativelanguage.googleapis.com", calls[1])
+
     def test_ncert_library_and_ondemand_notes(self):
         self.db.add_many([
             {

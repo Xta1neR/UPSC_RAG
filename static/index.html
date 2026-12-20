@@ -1139,8 +1139,14 @@ async function loadSettings() {
     <p class="small mut">Connect Gemini, Groq, Mistral, OpenAI, Anthropic, or local Ollama to enable AI note synthesis, conversational RAG tutoring, and Mains answer grading.</p>
     <div class="small mut" style="margin-top:10px">Provider</div>
     <select class="field" id="prov" style="margin-top:4px">
-      ${["gemini","groq","mistral","openai","anthropic","ollama"].map(p => `<option value="${p}" ${st.provider === p ? "selected" : ""}>${p.toUpperCase()}</option>`).join("")}
+      ${["freellm","gemini","groq","mistral","openai","anthropic","ollama"].map(p => `<option value="${p}" ${st.provider === p ? "selected" : ""}>${p === "freellm" ? "FREELLM AI (Gateway)" : p.toUpperCase()}</option>`).join("")}
     </select>
+    <div id="freellmBox" style="margin-top:10px;display:${st.provider === "freellm" ? "block" : "none"}">
+      <div class="small mut">FreeLLM AI Base URL (OpenAI-compatible, e.g. <code>http://127.0.0.1:4000/v1</code>)</div>
+      <input class="field" id="furl" value="${esc(st.freellm_url || "")}" style="margin-top:4px">
+      <div class="small mut" style="margin-top:6px">Detected Models ${st.freellm_models && st.freellm_models.length ? "(click to select)" : "(start FreeLLM AI to auto-detect, or use <code>auto</code>)"}</div>
+      ${st.freellm_models && st.freellm_models.length ? `<div class="tags">${st.freellm_models.slice(0, 12).map(m => `<button type="button" class="om ${st.model === m ? "on" : ""}" data-om="${esc(m)}">${esc(m)}</button>`).join("")}</div>` : ""}
+    </div>
     <div id="ollamaBox" style="margin-top:10px;display:${st.provider === "ollama" ? "block" : "none"}">
       <div class="small mut">Local Ollama Models ${st.ollama_models && st.ollama_models.length ? "(click to select)" : "(not detected — install Ollama & run: <code>ollama pull qwen2.5:7b</code>)"}</div>
       ${st.ollama_models && st.ollama_models.length ? `<div class="tags">${st.ollama_models.map(m => `<button type="button" class="om ${st.model === m ? "on" : ""}" data-om="${esc(m)}">${esc(m)}</button>`).join("")}</div>` : ""}
@@ -1171,16 +1177,22 @@ async function loadSettings() {
   $("#prov").onchange = () => {
     const p = $("#prov").value; $("#mod").value = st.default_models[p] || "";
     $("#ollamaBox").style.display = p === "ollama" ? "block" : "none";
+    $("#freellmBox").style.display = p === "freellm" ? "block" : "none";
   };
-  $("#ollamaBox").onclick = e => {
-    const b = e.target.closest("[data-om]"); if (!b) return;
-    $("#mod").value = b.dataset.om;
-    $("#ollamaBox").querySelectorAll(".om").forEach(x => x.classList.remove("on"));
-    b.classList.add("on");
+  const pickOm = box => {
+    if (!box) return;
+    box.onclick = e => {
+      const b = e.target.closest("[data-om]"); if (!b) return;
+      $("#mod").value = b.dataset.om;
+      box.querySelectorAll(".om").forEach(x => x.classList.remove("on"));
+      b.classList.add("on");
+    };
   };
+  pickOm($("#ollamaBox"));
+  pickOm($("#freellmBox"));
   $("#saveSet").onclick = async () => {
     const k = $("#akey").value.trim();
-    await api("/settings", {method:"POST", body:{provider: $("#prov").value, model: $("#mod").value, api_key: k ? k : "__KEEP__", ollama_url: $("#ourl").value}});
+    await api("/settings", {method:"POST", body:{provider: $("#prov").value, model: $("#mod").value, api_key: k ? k : "__KEEP__", ollama_url: $("#ourl").value, freellm_url: $("#furl") ? $("#furl").value : ""}});
     toast("Settings saved!"); loadSettings();
   };
   $("#testSet").onclick = async () => {

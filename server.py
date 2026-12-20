@@ -785,9 +785,13 @@ def corpus_search(q: str, doc_type: str = "", subject_family: str = "", k: int =
 @api.get("/settings")
 def get_settings():
     e = eng()
-    provider, model, api_key, ollama_url = e.llm.cfg()
+    s = e.state
+    provider, model, api_key, base_url = e.llm.cfg()
     masked = (api_key[:4] + "..." + api_key[-4:]) if len(api_key) > 10 else ("****" if api_key else "")
     ollama_models = e.llm.ollama_models()
+    freellm_models = e.llm.freellm_models()
+    ollama_url = (s.get_meta("ollama_url") if s else None) or config.OLLAMA_URL
+    freellm_url = e.llm.freellm_url()
     return dict(
         provider=provider,
         model=model,
@@ -795,6 +799,8 @@ def get_settings():
         masked_key=masked,
         ollama_url=ollama_url,
         ollama_models=ollama_models,
+        freellm_url=freellm_url,
+        freellm_models=freellm_models,
         available=e.llm.available,
         default_models=config._DEFAULT_MODEL,
         daily_mcqs=config.DAILY_MCQS,
@@ -810,7 +816,7 @@ def save_settings(body: dict):
     prov = prev_prov
     if "provider" in body and body["provider"]:
         p = str(body["provider"]).lower().strip()
-        if p not in ("groq", "mistral", "gemini", "openai", "anthropic", "ollama"):
+        if p not in ("freellm", "groq", "mistral", "gemini", "openai", "anthropic", "ollama"):
             raise HTTPException(400, "unsupported provider")
         s.set_meta("llm_provider", p)
         prov = p
@@ -826,6 +832,8 @@ def save_settings(body: dict):
             s.set_meta("llm_api_key", "")
     if "ollama_url" in body and body["ollama_url"]:
         s.set_meta("ollama_url", str(body["ollama_url"]).strip())
+    if "freellm_url" in body and body["freellm_url"]:
+        s.set_meta("freellm_url", str(body["freellm_url"]).strip())
     return dict(ok=True, available=eng().llm.available)
 
 

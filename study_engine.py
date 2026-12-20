@@ -44,6 +44,7 @@ class LLM:
     def __init__(self, state: StateManager | None = None):
         self.state = state
         self._ollama_ok: tuple[float, bool] = (0.0, False)
+        self._freellm_ok: tuple[float, bool] = (0.0, False)
 
     def _key_for(self, provider: str) -> str:
         s = self.state
@@ -55,6 +56,7 @@ class LLM:
             if provider == cfg_prov and s.get_meta("llm_api_key"):
                 return s.get_meta("llm_api_key") or ""
         return {
+            "freellm": config.FREELLM_API_KEY,
             "groq": config.GROQ_API_KEY,
             "mistral": config.MISTRAL_API_KEY,
             "anthropic": config.ANTHROPIC_API_KEY,
@@ -62,22 +64,47 @@ class LLM:
             "openai": config.OPENAI_API_KEY,
         }.get(provider, "")
 
+    def freellm_url(self) -> str:
+        s = self.state
+        return ((s.get_meta("freellm_url") if s else None) or config.FREELLM_URL).strip()
+
     def cfg(self) -> tuple[str, str, str, str]:
         s = self.state
         provider = (s.get_meta("llm_provider") if s else None) or config.LLM_PROVIDER
         provider = provider.lower().strip()
         model = (s.get_meta("llm_model") if s else None) or config._DEFAULT_MODEL.get(provider, config.LLM_MODEL)
         api_key = self._key_for(provider)
-        ollama_url = (s.get_meta("ollama_url") if s else None) or config.OLLAMA_URL
-        return provider, model, api_key, ollama_url
+        base_url = self.freellm_url() if provider == "freellm" else ((s.get_meta("ollama_url") if s else None) or config.OLLAMA_URL)
+        return provider, model, api_key, base_url
 
     @property
     def provider(self) -> str:
         return self.cfg()[0]
 
+    @staticmethod
+    def _openai_base(url: str) -> str:
+        u = url.rstrip("/")
+        if u.endswith("/chat/completions"):
+            u = u[:-len("/chat/completions")]
+        return u if u.endswith("/v1") else f"{u}/v1"
+
+    def freellm_models(self) -> list[str]:
+        import requests
+        base = self._openai_base(self.freellm_url())
+        key = self._key_for("freellm")
+        hdrs = {"Authorization": f"Bearer {key}"} if key else {}
+        try:
+            r = requests.get(f"{base}/models", headers=hdrs, timeout=1.0)
+            if r.ok:
+                return [m.get("id", "") for m in r.json().get("data", []) if m.get("id")]
+        except Exception:
+            pass
+        return []
+
     def ollama_models(self) -> list[str]:
         import requests
-        _, _, _, ollama_url = self.cfg()
+        s = self.state
+        ollama_url = (s.get_meta("ollama_url") if s else None) or config.OLLAMA_URL
         try:
             r = requests.get(f"{ollama_url.rstrip('/')}/api/tags", timeout=1.0)
             if r.ok:
@@ -92,6 +119,13 @@ class LLM:
             if now - self._ollama_ok[0] > 15.0:
                 self._ollama_ok = (now, bool(self.ollama_models()))
             return self._ollama_ok[1]
+        if provider == "freellm":
+            if self._key_for("freellm") or (self.state and self.state.get_meta("freellm_url")):
+                return True
+            now = time.time()
+            if now - self._freellm_ok[0] > 15.0:
+                self._freellm_ok = (now, bool(self.freellm_models()))
+            return self._freellm_ok[1]
         return bool(self._key_for(provider))
 
     @property
@@ -152,6 +186,19 @@ class LLM:
                 raise _RateLimitError("mistral rate limited (429)", ra)
             self._raise_http(r, "mistral")
             return r.json()["choices"][0]["message"]["content"]
+        if provider == "freellm":
+            base = self._openai_base(ollama_url)
+            hdrs = {"Authorization": f"Bearer {api_key or 'freellm'}"}
+            r = requests.post(f"{base}/chat/completions",
+                              headers=hdrs,
+                              json={"model": model, "max_tokens": max_tokens, "temperature": temperature,
+                                    "messages": msgs},
+                              timeout=180)
+            if r.status_code == 429:
+                ra = float(r.headers.get("retry-after") or 0)
+                raise _RateLimitError("freellm rate limited (429)", ra)
+            self._raise_http(r, "freellm")
+            return r.json()["choices"][0]["message"]["content"]
         if provider == "openai":
             r = requests.post("https://api.openai.com/v1/chat/completions",
                               headers={"Authorization": f"Bearer {api_key}"},
@@ -198,6 +245,7 @@ class LLM:
 
     def complete(self, user: str, system: str = GROUNDING_RULES, max_tokens: int | None = None,
                  temperature: float = 0.2, history: list[dict] | None = None) -> str:
+        import requests
         if not self.available:
             raise LLMUnavailable("No LLM configured - add GROQ_API_KEY / MISTRAL_API_KEY in .env or Settings.")
         primary, model, api_key, ollama_url = self.cfg()
@@ -220,6 +268,9 @@ class LLM:
                         break
                     wait = max(e.retry_after + 2.0, 35.0 if attempt == 0 else 62.0)
                     time.sleep(min(65.0, wait))
+                except requests.ConnectionError as e:
+                    errs.append(f"{prov}: {e}")
+                    break
                 except Exception as e:
                     errs.append(f"{prov}: {e}")
                     time.sleep(min(6, 2 * (attempt + 1)))

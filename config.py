@@ -75,9 +75,12 @@ MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY", "")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+FREELLM_API_KEY = os.getenv("FREELLM_API_KEY", "")
+FREELLM_URL = os.getenv("FREELLM_URL", "http://127.0.0.1:4000/v1")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "16384"))
 _DEFAULT_MODEL = {
+    "freellm": "auto",
     "groq": "qwen/qwen3.8-27b",
     "mistral": "mistral-small-latest",
     "ollama": "qwen2.5:7b",
